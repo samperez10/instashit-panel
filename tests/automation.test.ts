@@ -191,7 +191,7 @@ test('keepalive leases renew with only D1, automatically managed keys, wake fall
       assert.ok(leases.has('machine-1'), 'hand-paused machine is woken and leased');
       assert.ok(leases.has('machine-3'), 'running machine gets a lease');
       assert.equal(leases.has('machine-4'), false, 'cooldown machine is skipped');
-      const m1 = await db.prepare("SELECT last_kind FROM insb_keepalive WHERE machine_id='machine-1'").first<any>();
+      const m1 = await db.prepare("SELECT last_kind FROM insb_keepalive_runtime WHERE machine_id='machine-1'").first<any>();
       assert.equal(m1.last_kind, 'wake');
       const m4 = await db.prepare("SELECT last_result FROM insb_keepalive WHERE machine_id='machine-4'").first<any>();
       assert.match(m4.last_result, /cooldown/i);
@@ -208,7 +208,7 @@ test('keepalive leases renew with only D1, automatically managed keys, wake fall
       const posts = calls.slice(before).filter(value => value.method === 'POST').map(value => value.path);
       assert.deepEqual(posts, ['/v1/machines/machine-0/suspend', '/v1/machines/machine-0/resume']);
       assert.equal(machines.get('machine-0')!.state, 'running');
-      const row = await db.prepare("SELECT last_kind,last_result FROM insb_keepalive WHERE machine_id='machine-0'").first<any>();
+      const row = await db.prepare("SELECT r.last_kind,k.last_result FROM insb_keepalive k JOIN insb_keepalive_runtime r ON r.machine_id=k.machine_id WHERE k.machine_id='machine-0'").first<any>();
       assert.equal(row.last_kind, 'rotation');
       assert.match(row.last_result, /rotat/i);
     });
@@ -552,7 +552,7 @@ test('machine action sources are durable, cannot be spoofed by web requests and 
       assert.equal(audit.length, 2);
       assert.deepEqual(audit.map((action: any) => action.source).sort(), ['telegram', 'web']);
       for (const action of audit) assert.equal((await call('/api/actions/' + action.id)).body.action.source, action.source);
-      const policy = await db.prepare("SELECT last_kind,last_result FROM insb_keepalive WHERE machine_id='machine-2'").first<any>();
+      const policy = await db.prepare("SELECT r.last_kind,k.last_result FROM insb_keepalive k JOIN insb_keepalive_runtime r ON r.machine_id=k.machine_id WHERE k.machine_id='machine-2'").first<any>();
       assert.equal(policy.last_kind, 'wake');
       assert.match(policy.last_result, /lease/i);
       await run(); assert.equal((await call('/api/actions')).body.actions.length, 2);
