@@ -69,7 +69,20 @@ class Telegram {
       throw new PanelError(502, 'telegram_unreachable', 'Telegram is unreachable right now. Try again shortly.', true);
     }
     const data = await response.json().catch(() => null) as any;
-    if (!response.ok || data?.ok !== true) throw new PanelError(502, 'telegram_request_failed', 'The Telegram request failed. Check the bot token and chat ID, and send /start to the bot once.', true);
+    if (!response.ok || data?.ok !== true) {
+      const description = String(data?.description || '').toLowerCase();
+      if (response.status === 401 || description.includes('unauthorized'))
+        throw new PanelError(400, 'invalid_bot_token', 'Telegram rejected the bot token. Copy the full token from BotFather again.');
+      if (description.includes('chat not found') || description.includes('peer_id_invalid'))
+        throw new PanelError(400, 'telegram_chat_not_found', 'Telegram cannot find that chat. Open the bot in Telegram, tap Start, then enter your numeric user ID again.');
+      if (description.includes('blocked'))
+        throw new PanelError(400, 'telegram_blocked', 'That Telegram account has blocked the bot. Unblock it, send /start, and save again.');
+      if (description.includes("can't initiate conversation") || description.includes('bot can\'t initiate conversation'))
+        throw new PanelError(400, 'telegram_start_required', 'Send /start to the bot from your Telegram account first, then save again.');
+      if (method === 'setWebhook')
+        throw new PanelError(502, 'telegram_webhook_failed', 'Telegram rejected the webhook URL. Check that the panel is on a public HTTPS address and retry.', true);
+      throw new PanelError(502, 'telegram_request_failed', 'Telegram rejected the request. Check the bot token and chat ID, send /start to the bot once, and retry.', true);
+    }
     return data.result;
   }
   async reply(db: D1Database, bot: BotRow, reply: Reply, messageId?: number) {
