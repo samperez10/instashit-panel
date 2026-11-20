@@ -3,7 +3,7 @@ CREATE TABLE IF NOT EXISTS insb_keepalive (
   account_id TEXT NOT NULL REFERENCES insb_accounts(id) ON DELETE RESTRICT,
   machine_name TEXT NOT NULL,
   mode TEXT NOT NULL DEFAULT 'off' CHECK (mode IN ('off', 'always', 'windows')),
-  timezone TEXT NOT NULL DEFAULT 'Asia/Shanghai',
+  timezone TEXT NOT NULL DEFAULT 'UTC',
   windows_json TEXT NOT NULL DEFAULT '[]',
   version INTEGER NOT NULL DEFAULT 1,
   action_id TEXT,

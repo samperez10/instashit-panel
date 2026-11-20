@@ -23,7 +23,7 @@ export async function runAutomation(env: AutomationEnv, scheduledTime = Date.now
   };
   let notificationRequests = 0;
   const notificationFetch: Fetcher = (input, init) => {
-    if (notificationRequests >= 20 || Date.now() - timestamp > 60000)
+    if (notificationRequests >= 15 || Date.now() - timestamp > 60000)
       throw new PanelError(503, 'automation_budget', 'Notification checks reached their budget limit this run and will continue next run; the keepalive budget is reserved.', true);
     notificationRequests++;
     return limitedFetch(input, init);

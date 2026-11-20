@@ -152,7 +152,7 @@ test('daily keepalive windows validate five ranges, overlaps, midnight boundarie
   assert.throws(() => validateSchedule({ mode: ['always'] }));
 });
 
-test('keepalive runs with only D1, automatically managed keys, state checks and durable request deduplication', async context => {
+test('keepalive leases renew with only D1, automatically managed keys, wake fallback and isolation', async context => {
   const fixtureState = await fixture();
   const { db, env, machines, calls, operations, leases, control, call, setPolicy, run } = fixtureState;
   try {
@@ -392,7 +392,7 @@ test('automation budgets and cross-channel races do not prevent keepalive or dup
       const before = calls.length;
       await run();
       const first = calls.slice(before);
-      assert.equal(first.filter(value => value.path === '/v1/machines').length, 20);
+      assert.equal(first.filter(value => value.path === '/v1/machines').length, 15);
       assert.equal(leases.size, 5); assert.ok(first.length <= 40);
       assert.ok((await call('/api/telegram')).body.lastError.includes('limit'));
       const nextBefore = calls.length;
