@@ -174,9 +174,10 @@ test('keepalive leases renew with only D1, automatically managed keys, wake fall
       assert.equal(JSON.stringify(result.body).includes(keys!.wrapping_key), false);
       assert.equal((await call('/api/accounts/account-a/machines/machine-0/keepalive', 'PUT', { mode: 'always' }, { Origin: 'https://evil.test' })).status, 403);
     });
-    await context.test('enabling policies concurrently cannot exceed five machines', async () => {
-      const results = await Promise.all([1, 2, 3, 4, 5].map(index => setPolicy('machine-' + index)));
-      assert.equal(results.filter(value => value.status === 200).length, 4);
+    await context.test('enabling policies concurrently cannot exceed twenty machines', async () => {
+      for (let index = 6; index <= 20; index++) machines.set('machine-' + index, machine('machine-' + index));
+      const results = await Promise.all(Array.from({ length: 21 }, (_, index) => setPolicy('machine-' + index)));
+      assert.equal(results.filter(value => value.status === 200).length, 20);
       assert.equal(results.filter(value => value.status === 409).length, 1);
       await db.prepare("UPDATE insb_keepalive SET mode='off'").run();
       for (let index = 0; index < 5; index++) assert.equal((await setPolicy('machine-' + index)).status, 200);

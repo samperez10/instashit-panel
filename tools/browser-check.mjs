@@ -57,17 +57,17 @@ try{
   await page.locator('dialog').getByRole('button',{name:'Stop machine…',exact:true}).click();await page.getByText('End every process on this machine?',{exact:true}).waitFor();
   await page.locator('dialog').getByRole('button',{name:'Cancel',exact:true}).click();await page.locator('dialog').getByRole('button',{name:'Close',exact:true}).click();
   step('machine detail and stop confirmation');
-  await page.getByRole('button',{name:'Keepalive settings for development',exact:true}).click();
+  await page.getByRole('button',{name:/Keepalive for development/}).click();
   assert.equal(await page.getByText(/AUTOMATION_SECRET/).count(),0);
   assert.equal(await page.locator('input[name="keepalive-mode"][value="off"]').isChecked(),true);
   await page.locator('input[name="keepalive-mode"][value="always"]').check();await page.getByRole('button',{name:'Save keepalive',exact:true}).click();
-  await dev.locator('.keepalive-button.enabled').waitFor();assert.equal(await dev.locator('.keepalive-button.enabled').count(),1);
-  await page.getByRole('button',{name:'Keepalive settings for development',exact:true}).click();await page.locator('input[name="keepalive-mode"][value="windows"]').check();
+  await dev.locator('.keepalive-tag.on').waitFor();assert.equal(await dev.locator('.keepalive-tag.on').count(),1);
+  await page.getByRole('button',{name:/Keepalive for development/}).click();await page.locator('input[name="keepalive-mode"][value="windows"]').check();
   for(let index=1;index<5;index++)await page.getByRole('button',{name:/Add window/}).click();
   assert.equal(await page.getByRole('button',{name:/Add window/}).isDisabled(),true);
   const ranges=[['22:00','06:00'],['08:00','09:00'],['10:00','11:00'],['12:00','13:00'],['14:00','15:00']];
   for(const [index,range] of ranges.entries()){await page.getByLabel('Window '+(index+1)+' start',{exact:true}).fill(range[0]);await page.getByLabel('Window '+(index+1)+' end',{exact:true}).fill(range[1]);}
-  await page.getByRole('button',{name:'Save keepalive',exact:true}).click();await page.getByRole('button',{name:'Keepalive settings for development',exact:true}).click();
+  await page.getByRole('button',{name:'Save keepalive',exact:true}).click();await page.getByRole('button',{name:/Keepalive for development/}).click();
   assert.equal(await page.locator('.keepalive-window').count(),5);assert.equal(await page.getByLabel('Window 1 start',{exact:true}).inputValue(),'22:00');
   await page.locator('input[name="keepalive-mode"][value="off"]').check();await page.getByRole('button',{name:'Save keepalive',exact:true}).click();
   step('keepalive defaults off, persists all-day and five daily windows, and can be disabled');

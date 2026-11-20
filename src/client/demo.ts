@@ -7,7 +7,7 @@ import { demoPorts } from './demo-ports';
 import { demoFiles } from './demo-files';
 let telegram: TelegramStatus = { tokenRequired: true, enabled: false, username: '', chatId: '', notifyOffline: false, lastError: '' };
 let keepaliveSettings: KeepaliveSettings = { ...KEEPALIVE_DEFAULTS };
-const keepalive: KeepaliveOverview = { intervalMinutes: 1, maxMachines: 5, settings: keepaliveSettings, policies: [], lastRunAt: null };
+const keepalive: KeepaliveOverview = { intervalMinutes: 1, maxMachines: 20, settings: keepaliveSettings, policies: [], lastRunAt: null };
 const stamp = () => new Date().toISOString();
 const accounts: Account[] = [
   { id: 'demo-main', label: 'Main account', userId: '1001', login: 'darre', email: 'darre@example.com', keySuffix: '4f9a', enabled: true, createdAt: stamp(), updatedAt: stamp() },

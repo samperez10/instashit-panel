@@ -516,7 +516,7 @@ html.theme-switching *,html.theme-switching *::before,html.theme-switching *::af
   }
   .mobile-dock a.active{color:var(--lime-text);background:var(--lime-soft)}
   .mobile-dock svg{color:currentColor}
-  .main{padding-bottom:82px}
+  .main{padding-bottom:calc(82px + env(safe-area-inset-bottom))}
   .content{padding-bottom:18px}
   .site-footer{padding-bottom:8px}
   .mobile-dock+.toast{bottom:calc(86px + env(safe-area-inset-bottom))}
@@ -732,3 +732,67 @@ select option{background:var(--surface);color:var(--fg)}
 }
 .help-disclosure summary::after{content:'›';margin-left:6px;color:var(--faint);line-height:1;transition:transform .15s ease}
 .help-disclosure[open] summary::after{transform:rotate(90deg)}
+
+.keepalive-tag{display:inline-flex;align-items:center;gap:4px;margin-top:6px;padding:3px 7px;border:1px solid var(--line);border-radius:var(--radius-pill);background:var(--surface-2);color:var(--muted);font-family:var(--font-data);font-size:9px;line-height:1.4;white-space:nowrap;transition:background-color .14s ease,border-color .14s ease,color .14s ease}
+.keepalive-tag:hover{border-color:var(--line-strong);color:var(--fg)}
+.keepalive-tag.on{background:var(--lime-soft);border-color:color-mix(in srgb,var(--lime) 26%,transparent);color:var(--lime-text)}
+.keepalive-tag.warn{background:var(--gold-soft);border-color:color-mix(in srgb,var(--gold) 26%,transparent);color:var(--gold-text)}
+.keepalive-tag.off{background:transparent;border-color:var(--line-soft);color:var(--faint)}
+@media (max-width:720px){.keepalive-tag{font-size:9.5px;margin-top:7px}}
+
+/* --------------------------------------------------------- mobile shell -- */
+@media (max-width:720px){
+  html{scroll-padding-top:58px;scroll-padding-bottom:calc(96px + env(safe-area-inset-bottom))}
+  .topbar{position:sticky;top:0;z-index:40}
+  .breadcrumb a{min-height:24px;display:inline-flex;align-items:center}
+  .topbar .icon-button,.topbar .theme-toggle{width:40px;height:40px}
+  .mobile-dock a,.mobile-dock button{min-height:46px}
+  .mobile-dock{box-shadow:0 -10px 30px rgba(0,0,0,.28),var(--shadow-soft)}
+  .machines .row-actions .icon-button{width:40px;height:40px}
+  .machines .action-primary .button{min-height:38px}
+  .keepalive-tag{min-height:28px;padding:4px 8px;font-size:9.5px}
+  .modal .icon-button{width:42px;height:42px}
+}
+/* Task modals become bottom sheets on phones. */
+@media (max-width:720px){
+  dialog.modal,dialog.modal-wide{
+    position:fixed;inset:auto 0 0 0;margin:0;width:100%;max-width:none;
+    max-height:92dvh;padding:0 0 env(safe-area-inset-bottom);
+    border-radius:22px 22px 0 0;border-bottom:0;
+    overflow-y:auto;overscroll-behavior:contain;
+    box-shadow:0 -30px 90px rgba(0,0,0,.5);
+  }
+  dialog.modal::backdrop{background:var(--overlay);backdrop-filter:blur(8px)}
+  .modal-heading{
+    position:sticky;top:0;z-index:3;margin:0;
+    padding:22px 18px 12px;border-bottom:1px solid var(--line-soft);
+    background:var(--surface);
+  }
+  .modal-heading::before{
+    content:"";position:absolute;top:8px;left:50%;transform:translateX(-50%);
+    width:38px;height:4px;border-radius:999px;background:var(--line-strong);
+  }
+  .modal-heading h2{font-size:18px}
+  .modal-heading .icon-button{position:absolute;top:14px;right:12px}
+  .modal>:not(.modal-heading){margin-inline:18px}
+  .modal .dialog-footer{
+    position:sticky;bottom:0;z-index:2;display:flex;gap:8px;
+    margin:14px -18px 0;padding:12px 18px;
+    background:var(--surface);border-top:1px solid var(--line-soft);
+  }
+  .modal .dialog-footer .button{flex:1;min-height:42px}
+  .modal .button{min-height:42px}
+  .modal input:not([type=checkbox]):not([type=radio]),.modal select,.modal textarea{font-size:16px}
+  .snapshot-delete .snapshot-form-actions{flex-wrap:wrap}
+  .snapshot-delete .snapshot-form-actions .button{flex:1;min-height:42px}
+  .snapshot-facts{grid-template-columns:1fr 1fr}
+}
+@media (max-width:720px) and (prefers-reduced-motion:no-preference){
+  dialog.modal[open]{animation:sheet-up .24s cubic-bezier(.2,0,0,1)}
+  @keyframes sheet-up{from{opacity:.65;transform:translateY(26px)}to{opacity:1;transform:translateY(0)}}
+}
+@media (max-width:720px){
+  .detail-status{flex-direction:column;align-items:flex-start}
+  .detail-status .row-actions{display:grid;grid-template-columns:1fr 1fr;gap:8px;width:100%}
+  .detail-status .row-actions .button{width:100%;min-height:42px;justify-content:center}
+}

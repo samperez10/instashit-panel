@@ -20,7 +20,7 @@ export async function checkMultipartUploads(browser, root, output) {
       if (url.pathname === '/api/session') return send({ authenticated: true, setupRequired: false, username: 'upload-admin', demo: false });
       if (url.pathname === '/api/accounts') return send({ accounts: [{ id: 'a', label: 'Chunk test account', enabled: true, login: 'a', userId: 'a', email: '', keySuffix: 'test', createdAt: stamp, updatedAt: stamp }] });
       if (url.pathname === '/api/actions') return send({ actions: [] });
-      if (url.pathname === '/api/keepalive') return send({ intervalMinutes: 1, maxMachines: 5, policies: [], lastRunAt: null });
+      if (url.pathname === '/api/keepalive') return send({ intervalMinutes: 1, maxMachines: 20, settings: { leaseTtlSeconds: 300, leaseName: 'keepalive', rotate: true, rotateMarginMinutes: 10, autoResume: true }, policies: [], lastRunAt: null });
       if (url.pathname === '/api/accounts/a/machines') return send({ accountId: 'a', checkedAt: new Date().toISOString(), machines: [{ id: 'm_large', name: 'large-files', orgId: 'org_a', state: 'running', operationId: null, revision: 1, spec: { vcpus: 2, memMiB: 4096 }, runtime: { ready: true }, autoSuspendAfterSeconds: 600, createdAt: stamp, updatedAt: stamp }] });
       const base = '/api/accounts/a/machines/m_large/files';
       if (url.pathname === base && method === 'GET') return send({ path: '/data/home', type: 'dir', size: 0, mode: 'drwxr-xr-x', modTime: stamp, content: '', binary: false, truncated: false,

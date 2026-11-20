@@ -18,7 +18,7 @@ export async function checkTerminalConnections(browser, root, output) {
       const body=url.pathname==='/api/session'?{authenticated:true,username:'test-admin'}
         :url.pathname==='/api/accounts'?{accounts:[account]}
         :url.pathname==='/api/actions'?{actions:[]}
-        :url.pathname==='/api/keepalive'?{intervalMinutes:1,maxMachines:5,policies:[],lastRunAt:null}
+        :url.pathname==='/api/keepalive'?{intervalMinutes:1,maxMachines:20,settings:{leaseTtlSeconds:300,leaseName:'keepalive',rotate:true,rotateMarginMinutes:10,autoResume:true},policies:[],lastRunAt:null}
         :url.pathname.endsWith('/machines')?{machines:[machine],checkedAt:new Date(Date.now()+600000).toISOString()}:{};
       await route.fulfill({json:body});
     });

@@ -74,7 +74,7 @@ export async function checkDesktopProtocol(browser,root,output) {
         else if(failStatus)return route.fulfill({status:503,json:{error:{code:'unavailable',message:'Platform temporarily offline'}}});
         return route.fulfill({json:desktop});
       }
-      const result=url.pathname==='/api/session'?{authenticated:true,username:'vnc-admin'}:url.pathname==='/api/accounts'?{accounts:[account]}:url.pathname==='/api/actions'?{actions:[]}:url.pathname==='/api/keepalive'?{policies:[],intervalMinutes:1,maxMachines:5,lastRunAt:null}:url.pathname.endsWith('/machines')?{machines:[machine],checkedAt:new Date(Date.now()+120000).toISOString()}:url.pathname.endsWith('/desktop/connection')?{connection:'test-sealed-handle'}:{};
+      const result=url.pathname==='/api/session'?{authenticated:true,username:'vnc-admin'}:url.pathname==='/api/accounts'?{accounts:[account]}:url.pathname==='/api/actions'?{actions:[]}:url.pathname==='/api/keepalive'?{policies:[],intervalMinutes:1,maxMachines:20,settings:{leaseTtlSeconds:300,leaseName:'keepalive',rotate:true,rotateMarginMinutes:10,autoResume:true},lastRunAt:null}:url.pathname.endsWith('/machines')?{machines:[machine],checkedAt:new Date(Date.now()+120000).toISOString()}:url.pathname.endsWith('/desktop/connection')?{connection:'test-sealed-handle'}:{};
       await route.fulfill({json:result});
     });
     server.on('connection',socket=>{

@@ -65,7 +65,7 @@ export async function checkPortFailures(browser, root, output) {
       if (url.pathname === '/api/session') return send({ authenticated: true, setupRequired: false, username: 'test-admin', demo: false });
       if (url.pathname === '/api/accounts') return send({ accounts: ['a', 'b'].map(id => ({ id, label: 'Account ' + id, enabled: true, login: id, userId: id, email: '', keySuffix: 'test', createdAt: stamp, updatedAt: stamp })) });
       if (url.pathname === '/api/actions') return send({ actions: [] });
-      if (url.pathname === '/api/keepalive') return send({ intervalMinutes: 1, maxMachines: 5, policies: [], lastRunAt: null });
+      if (url.pathname === '/api/keepalive') return send({ intervalMinutes: 1, maxMachines: 20, settings: { leaseTtlSeconds: 300, leaseName: 'keepalive', rotate: true, rotateMarginMinutes: 10, autoResume: true }, policies: [], lastRunAt: null });
       const machines = url.pathname.match(/^\/api\/accounts\/([ab])\/machines$/);
       if (machines) return send({ accountId: machines[1], checkedAt: new Date().toISOString(), machines: [{ id: 'm_ports', name: 'ports-test', orgId: 'org_ports', state: 'running', operationId: null, revision: 1, spec: { vcpus: 2, memMiB: 4096 }, runtime: { ready: true }, autoSuspendAfterSeconds: 600, createdAt: stamp, updatedAt: stamp }] });
       const match = url.pathname.match(/^\/api\/accounts\/([ab])\/machines\/m_ports\/ports(?:\/(\d+))?$/);

@@ -21,6 +21,7 @@ interface PolicyRow extends Partial<RuntimeRow> {
   last_checked_at: number | null; last_state: string; last_result: string; last_error: string;
 }
 const runtimeColumns = `r.lease_expires_at,r.last_kind,r.run_left_minutes,r.cooldown_until`;
+const batchSize = 8;
 const policySelect = `SELECT k.*,${runtimeColumns} FROM insb_keepalive k
   LEFT JOIN insb_keepalive_runtime r ON r.machine_id=k.machine_id`;
 
@@ -356,7 +357,7 @@ async function accountKey(env: KeepaliveEnv, row: PolicyRow, dataKey: string): P
 export async function checkKeepalive(env: KeepaliveEnv, dataKey: string, fetcher?: Fetcher) {
   const settings = await keepaliveSettings(env.DB);
   const policies = await env.DB.prepare(policySelect + ` WHERE k.mode<>'off'
-    ORDER BY k.machine_id LIMIT ?`).bind(KEEPALIVE_MAX_MACHINES).all<PolicyRow>();
+    ORDER BY COALESCE(k.last_checked_at,0), k.machine_id LIMIT ?`).bind(batchSize).all<PolicyRow>();
   if (!policies.results.length) return;
 
   // A machine detail carries maxRunMinutes, runStartedAt and cooldownUntil. The
@@ -364,7 +365,13 @@ export async function checkKeepalive(env: KeepaliveEnv, dataKey: string, fetcher
   const clients = new Map<string, Instabox | null>();
   const budget = { rotations: 1 };
   for (const row of policies.results) {
-    if (!await stillActive(env.DB, row)) continue;
+    if (!await stillActive(env.DB, row)) {
+      // Keep outside-window and disabled-account policies in the fair rotation
+      // instead of selecting them on every tick.
+      await env.DB.prepare('UPDATE insb_keepalive SET last_checked_at=? WHERE machine_id=? AND version=?')
+        .bind(Date.now(), row.machine_id, row.version).run();
+      continue;
+    }
     let remote = clients.get(row.account_id);
     if (remote === undefined) {
       const active = await env.DB.prepare('SELECT * FROM insb_accounts WHERE id=? AND enabled=1 AND deleted_at IS NULL')

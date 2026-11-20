@@ -31,7 +31,7 @@ export interface KeepaliveOverview {
   policies: KeepalivePolicy[]; lastRunAt: number | null;
 }
 export const KEEPALIVE_INTERVAL_MINUTES = 1;
-export const KEEPALIVE_MAX_MACHINES = 5;
+export const KEEPALIVE_MAX_MACHINES = 20;
 export const KEEPALIVE_DEFAULTS: KeepaliveSettings = {
   leaseTtlSeconds: 300,
   leaseName: 'keepalive',
