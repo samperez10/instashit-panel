@@ -585,9 +585,12 @@ select option{background:var(--surface);color:var(--fg)}
 @media (max-width:720px){
   .machines tr{grid-template-columns:minmax(0,1fr) auto;gap:10px 12px;padding:16px}
   .machines td:nth-child(1){grid-column:1/-1;grid-row:1}
-  .machines td:nth-child(2){grid-column:1;grid-row:2;align-self:center}
-  .machines td:nth-child(3){grid-column:2;grid-row:1;text-align:right;align-self:start}
-  .machines td:nth-child(5){grid-column:1/-1;grid-row:3}
+  .machines td:nth-child(2),.machines td:nth-child(3),.machines td:nth-child(4){display:none}
+  .machines tr{grid-template-columns:1fr}
+  .machines td:nth-child(1){grid-column:1;grid-row:1}
+  .machines td:nth-child(5){grid-column:1;grid-row:2}
+  .mobile-meta{display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin-top:10px}
+  .mobile-meta .state-meta{margin:0}
   .machines .row-actions{justify-content:flex-start;flex-wrap:wrap;gap:4px}
   .machines .row-actions>.button{min-height:34px}
   .machine-name{min-width:0;width:100%}
@@ -800,7 +803,9 @@ select option{background:var(--surface);color:var(--fg)}
   .detail-status .row-actions .button{width:100%;min-height:42px;justify-content:center}
 }
 
-.state-meta{display:flex;flex-direction:column;align-items:flex-start;gap:3px;margin-top:6px}
+.account-line{display:flex;align-items:center;gap:6px;flex-wrap:wrap;min-width:0}
+@media (min-width:721px){.mobile-meta{display:none}}
+.state-meta{display:flex;align-items:center;gap:5px;flex-wrap:wrap;min-width:0}
 .run-left{font-family:var(--font-data);font-size:9px;color:var(--faint);line-height:1.4}
 .run-left.warn{color:var(--gold-text)}
 .modal-heading h2{min-width:0;overflow-wrap:anywhere}
