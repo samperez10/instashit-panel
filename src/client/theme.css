@@ -306,6 +306,7 @@ html.theme-switching *,html.theme-switching *::before,html.theme-switching *::af
 /* ---------------------------------------------------------------- modals --- */
 .modal{background:var(--surface);color:var(--fg);border:1px solid var(--line);border-radius:var(--radius-xl);box-shadow:var(--shadow);padding:26px}
 .modal::backdrop{background:var(--overlay);backdrop-filter:blur(8px)}
+.modal-title-group{display:flex;flex-direction:row;align-items:center;flex-wrap:wrap;gap:10px;min-width:0;flex:1}.modal-title-group h2{font-size:19px;color:var(--fg)}
 .modal-heading h2{font-size:19px;color:var(--fg)}
 .dialog-description{color:var(--muted);font-size:12.5px;line-height:1.7}
 .field-help{color:var(--faint);font-size:11px}
@@ -585,7 +586,7 @@ select option{background:var(--surface);color:var(--fg)}
   .machines tr{grid-template-columns:minmax(0,1fr) auto;gap:10px 12px;padding:16px}
   .machines td:nth-child(1){grid-column:1/-1;grid-row:1}
   .machines td:nth-child(2){grid-column:1;grid-row:2;align-self:center}
-  .machines td:nth-child(3){grid-column:2;grid-row:2;text-align:right;align-self:center}
+  .machines td:nth-child(3){grid-column:2;grid-row:1;text-align:right;align-self:start}
   .machines td:nth-child(5){grid-column:1/-1;grid-row:3}
   .machines .row-actions{justify-content:flex-start;flex-wrap:wrap;gap:4px}
   .machines .row-actions>.button{min-height:34px}
@@ -773,7 +774,8 @@ select option{background:var(--surface);color:var(--fg)}
     width:38px;height:4px;border-radius:999px;background:var(--line-strong);
   }
   .modal-heading{gap:12px}
-  .modal-heading h2{flex:1;min-width:0;font-size:18px;padding-right:0}
+  .modal-title-group{flex:1;min-width:0}
+  .modal-title-group h2{font-size:18px;padding-right:0}
   .modal-heading .icon-button{position:static;flex-shrink:0}
   .modal>:not(.modal-heading){margin-inline:18px}
   .modal .dialog-footer{
@@ -793,7 +795,7 @@ select option{background:var(--surface);color:var(--fg)}
   @keyframes sheet-up{from{opacity:.65;transform:translateY(26px)}to{opacity:1;transform:translateY(0)}}
 }
 @media (max-width:720px){
-  .detail-status{flex-direction:column;align-items:flex-start}
+  .detail-status{display:block;margin:0 0 18px}
   .detail-status .row-actions{display:grid;grid-template-columns:1fr 1fr;gap:8px;width:100%}
   .detail-status .row-actions .button{width:100%;min-height:42px;justify-content:center}
 }
