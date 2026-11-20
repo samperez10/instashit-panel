@@ -60,7 +60,7 @@ The visual layer is intentionally inspired by the Enzonic panel:
 - cards use 18–24 px radii, pill filters and compact mono data labels; the header carries a thin aurora line and a soft purple/amber glow
 - the mobile bottom bar keeps Machines, Activity, Telegram and the theme control one tap away
 
-`src/client/styles.css` keeps the original layout rules. `src/client/theme.css` overrides surfaces, color, borders, radii and typography; `src/client/files.css` carries the same tokens because it is a lazy-loaded chunk. The theme is purely presentational and does not change the InstaBox API, keepalive behavior or machine controls.
+`src/client/styles.css` keeps the original layout rules. `src/client/theme.css` overrides surfaces, color, borders, radii and typography; `src/client/files.css` carries the same tokens because it is a lazy-loaded chunk. The theme is purely presentational and does not change the InstaBox API, keepalive behavior or machine controls. It adds no build step, binding, secret or migration: `npm run build` copies the fonts from `public/fonts` into the Worker assets and `npx wrangler deploy` publishes them like any other static file. The existing Workers Builds deploy command and the local `npm run deploy` (which runs `npm run build && wrangler deploy`) stay the same.
 
 ## Deployment
 
