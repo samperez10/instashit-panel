@@ -189,7 +189,7 @@ The first time keepalive is enabled or a bot is bound, the program generates a r
 - **Cooldowns are respected.** A machine in a platform cooldown is skipped and the reason is reported. A lease cannot wake a machine during a cooldown.
 - **Rotation has a cost.** The suspend/resume pair takes a few seconds, during which services are unavailable, and it may drop SSH sessions. Schedule work accordingly. If the resume fails, the machine is left suspended and the next one-minute check wakes it when auto-resume is on.
 - Keepalive is limited to **five machines at once**, to protect the free plan.
-- Turning keepalive on means a manual pause may be undone by the next check. To pause for a long time, turn keepalive off first. Disabling or removing an account stops keepalive for its machines.
+- Turning keepalive on means a manual pause may be undone by the next check. To pause for a long time, turn keepalive off first. Disabling or removing an account stops keepalive for its machines; turning a policy off releases its lease immediately, while removing the account lets any remaining lease expire within the configured lease length (up to one hour).
 - Wake and rotation results are recorded on the machine's keepalive record (last result and kind) and shown in the keepalive dialog; they do not create machine action records. Concurrent Cron runs are serialized by the scheduler lock, so one tick cannot rotate the same machine twice.
 - Cloudflare's free quota and InstaBox's machine running costs are separate. Keepalive and rotation increase actual running time and are subject to InstaBox's quota and permissions.
 
