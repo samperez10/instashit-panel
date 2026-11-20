@@ -5,8 +5,8 @@
   // Optional configuration for manual migrations; runtime initialization needs only DB in the dashboard.
   "d1_databases": [{
     "binding": "DB",
-    "database_name": "instabox-panel",
-    "database_id": "00000000-0000-0000-0000-000000000000",
+    "database_name": "instashit-db",
+    "database_id": "3d78984b-e0f5-4aed-aee5-b360dca1d9d0",
     "migrations_dir": "migrations",
     "migrations_table": "insb_d1_migrations"
   }]
