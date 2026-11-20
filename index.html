@@ -4,8 +4,27 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
-    <meta name="theme-color" content="#f5f7f9" />
+    <link rel="preload" href="/fonts/Geist-Variable.woff2" as="font" type="font/woff2" crossorigin />
+    <link rel="preload" href="/fonts/GeistMono-Variable.woff2" as="font" type="font/woff2" crossorigin />
+    <meta name="theme-color" content="#110e0a" />
     <meta name="description" content="One private console for every InstaBox machine." />
+    <script>
+      // Paint the saved theme before the first frame. Dark is the default.
+      (function () {
+        try {
+          var saved = localStorage.getItem('instabox-theme');
+          if (saved !== 'light' && saved !== 'dark' && saved !== 'system') saved = 'dark';
+          var mode = saved === 'system'
+            ? (window.matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark')
+            : saved;
+          document.documentElement.dataset.theme = mode;
+          document.documentElement.dataset.themeChoice = saved;
+          document.querySelector('meta[name="theme-color"]').setAttribute('content', mode === 'dark' ? '#110e0a' : '#f1ece0');
+        } catch (e) {
+          document.documentElement.dataset.theme = 'dark';
+        }
+      })();
+    </script>
     <title>InstaBox Panel · Private console</title>
   </head>
   <body>

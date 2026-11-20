@@ -30,7 +30,13 @@ try{
   await page.getByLabel('Administrator name',{exact:true}).fill('panel-admin');await page.getByLabel('Password',{exact:true}).fill('wrong-password');await page.getByRole('button',{name:'Sign in',exact:true}).click();await page.getByText('Wrong username or password.',{exact:true}).waitFor();
   await page.screenshot({path:path.join(output,'login-desktop.png')});await page.getByLabel('Password',{exact:true}).fill('browser-demo-password');await page.getByRole('button',{name:'Sign in',exact:true}).click();await page.locator('[data-machine="development"]').waitFor();step('logout, rejected password, and successful admin login');
   assert.equal(await page.locator('.machines tbody tr').count(),5);assert.ok((await page.locator('.demo-banner').innerText()).includes('Demo mode'));
-  step('dashboard loads five machines');await page.screenshot({path:path.join(output,'dashboard-desktop.png'),fullPage:true});
+  step('dashboard loads five machines');
+  assert.equal(await page.evaluate(()=>document.documentElement.dataset.theme),'dark');
+  await page.locator('.topbar .theme-toggle').click();assert.equal(await page.evaluate(()=>document.documentElement.dataset.theme),'light');
+  await page.locator('.topbar .theme-toggle').click();assert.equal(await page.evaluate(()=>document.documentElement.dataset.themeChoice),'system');
+  await page.locator('.topbar .theme-toggle').click();assert.equal(await page.evaluate(()=>document.documentElement.dataset.theme),'dark');
+  step('dark is the default; the theme control cycles light, system and dark');
+  await page.screenshot({path:path.join(output,'dashboard-desktop.png'),fullPage:true});
   await checkResourceViews(page,output);step('desktop control, handback, resize, minimize, snapshots create/list/delete, and mobile desktop');
   await checkPortViews(page,output);step('public ports publish, rename, copy, confirm unpublish, paused machines, details entry, and mobile layout');
   await checkFileViews(page,output);step('files browse, preview, mkdir, rename, binary download, multi-file upload, overwrite, delete, and mobile layout');
@@ -139,6 +145,10 @@ try{
   step('menu routes survive reload and authentication, browser back/forward restores views, and footer links match');
   await page.setViewportSize({width:390,height:844});await page.getByRole('combobox',{name:'Current account'}).selectOption('demo-lab');assert.equal(await page.locator('.machines tbody tr').count(),2);
   await page.getByRole('combobox',{name:'Current account'}).selectOption('all');assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),'mobile horizontal overflow');
+  assert.equal(await page.locator('.mobile-dock').isVisible(),true);
+  await page.locator('.mobile-dock button[aria-label^="Theme:"]').click();assert.equal(await page.evaluate(()=>document.documentElement.dataset.theme),'light');
+  await page.locator('.mobile-dock button[aria-label^="Theme:"]').click();
+  await page.locator('.mobile-dock button[aria-label^="Theme:"]').click();assert.equal(await page.evaluate(()=>document.documentElement.dataset.theme),'dark');
   await page.screenshot({path:path.join(output,'dashboard-mobile.png'),fullPage:true});
   await page.getByRole('button',{name:'Open terminal for development',exact:true}).click();await page.locator('.xterm-helper-textarea').waitFor();assert.ok(await page.evaluate(()=>document.querySelector('.terminal-dialog').getBoundingClientRect().width<=innerWidth));
   await page.screenshot({path:path.join(output,'terminal-mobile.png')});step('mobile selection, dashboard layout, and terminal');

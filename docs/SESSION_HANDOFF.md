@@ -4,6 +4,8 @@ Date: 2026-11-20. This pass translates the handoff into English and documents th
 
 ## Current state: lease keepalive and webhook Telegram
 
+Interface theme: dark is the default; light and system follow. The choice is stored in `localStorage` as `instabox-theme`, applied by an inline script in `index.html` before first paint, and managed by `src/client/theme.ts`. `src/client/styles.css` keeps the original layout while `src/client/theme.css` supplies the Enzonic-inspired token layer (warm near-black and cream, lime accent, Geist and Geist Mono from `public/fonts`). A desktop topbar control and the mobile bottom bar both cycle dark → light → system.
+
 Keepalive now uses official activity leases instead of resume calls, and the Telegram bot runs on a webhook (there is no polling loop). The implementation looks like this:
 
 - `migrations/0009_keepalive_leases.sql` adds `insb_keepalive_settings` (a single row with `lease_ttl`, `lease_name`, `rotate`, `rotate_margin_minutes` and `auto_resume`) and `insb_keepalive_runtime` (per-machine `lease_expires_at`, `last_kind`, `run_left_minutes` and `cooldown_until`).

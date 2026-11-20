@@ -19,8 +19,8 @@ export default function TerminalPane({ row, control, onClose, onMinimize, minimi
     if(!canConnect||!mount.current)return;
     let disposed=false;
     setError('');setStatus(isDemo?'Connected · demo session':'Connecting');setConnected(isDemo);
-    const terminal=new Terminal({cursorBlink:true,fontSize,disableStdin:!isDemo,fontFamily:'Consolas, "Cascadia Code", "Courier New", monospace',scrollback:5000,screenReaderMode:true,allowProposedApi:false,
-      theme:{background:'#17221f',foreground:'#d6e3d9',cursor:'#bdd8c0',selectionBackground:'#59756380',black:'#22332a',red:'#e68a78',green:'#a6d493',yellow:'#dbc38a',blue:'#91b4cd',magenta:'#c7a6cf',cyan:'#91c9bc',white:'#dbe5d9',brightBlack:'#7a9284',brightRed:'#efac9d',brightGreen:'#c1e8aa',brightYellow:'#f0d59f',brightBlue:'#b2d2e8',brightMagenta:'#dec4e1',brightCyan:'#b6e1d5',brightWhite:'#f0f5ef'}});
+    const terminal=new Terminal({cursorBlink:true,fontSize,disableStdin:!isDemo,fontFamily:'"Geist Mono", ui-monospace, "SF Mono", Menlo, monospace',scrollback:5000,screenReaderMode:true,allowProposedApi:false,
+      theme:{background:'#080605',foreground:'#e9e4d8',cursor:'#b2ff00',cursorAccent:'#080605',selectionBackground:'#b2ff0040',black:'#1a1510',red:'#ff7b73',green:'#9be870',yellow:'#facc15',blue:'#8fb7ff',magenta:'#b49cff',cyan:'#5ee0d0',white:'#e9e4d8',brightBlack:'#6b604f',brightRed:'#ff9d97',brightGreen:'#b2ff00',brightYellow:'#ffe066',brightBlue:'#b3ccff',brightMagenta:'#d3c1ff',brightCyan:'#8ff0e4',brightWhite:'#fff8ee'}});
     const fit=new FitAddon();terminal.loadAddon(fit);terminal.open(mount.current);term.current=terminal;
     // Ignore remote clipboard escape sequences. Copy/paste is a local user action.
     terminal.parser.registerOscHandler(52,()=>true);

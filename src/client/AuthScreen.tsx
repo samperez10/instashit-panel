@@ -1,11 +1,15 @@
 import { useState, type FormEvent } from 'react';
-import { Box, Check, LoaderCircle, LockKeyhole, LogIn, ShieldCheck } from 'lucide-react';
+import { Box, Check, LoaderCircle, LockKeyhole, LogIn, Monitor, Moon, ShieldCheck, Sun } from 'lucide-react';
 import { api, ApiError, isDemo } from './api';
 import type { Session } from '../shared/types';
+import { useTheme } from './theme';
 
 export default function AuthScreen({ status, onAuthenticated, refresh }: { status: Session; onAuthenticated: (session: Session) => void; refresh: () => Promise<void> }) {
   const [username, setUsername] = useState(''), [password, setPassword] = useState(''), [confirmation, setConfirmation] = useState('');
   const [busy, setBusy] = useState(false), [error, setError] = useState('');
+  const { choice: themeChoice, cycle: cycleTheme } = useTheme();
+  const ThemeIcon = themeChoice === 'dark' ? Moon : themeChoice === 'light' ? Sun : Monitor;
+  const themeAction = 'Theme: ' + themeChoice + '. Switch theme.';
   const setup = status.setupRequired;
   async function submit(event: FormEvent) {
     event.preventDefault(); setError('');
@@ -20,10 +24,11 @@ export default function AuthScreen({ status, onAuthenticated, refresh }: { statu
     } finally { setBusy(false); }
   }
   return <main className="auth-screen">
+    <button className="icon-button theme-toggle auth-theme" aria-label={themeAction} title={themeAction} onClick={cycleTheme}><ThemeIcon size={16}/></button>
     <div className="auth-brand"><span className="brand-mark"><Box size={24}/></span><span>instabox<small>PANEL</small></span></div>
     <section className="auth-card" aria-labelledby="auth-title">
       <span className="auth-emblem">{setup ? <ShieldCheck size={25}/> : <LockKeyhole size={25}/>}</span>
-      <div className="eyebrow">YOUR PRIVATE WORKSPACE</div><h1 id="auth-title">{setup ? 'Set up the administrator' : 'Sign in to your console'}</h1>
+      <div className="eyebrow">Private workspace</div><h1 id="auth-title">{setup ? 'Set up the administrator' : 'Sign in to your console'}</h1>
       <p className="auth-description">{setup ? 'First run: create your own account and password to manage every machine.' : 'Sign in with the administrator account to continue.'}</p>
       {isDemo && <div className="notice"><span>Demo mode: the login and machine data live only in this page’s memory. Use a sample password.</span></div>}
       <form className="account-form auth-form" onSubmit={submit}>

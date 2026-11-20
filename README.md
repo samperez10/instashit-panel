@@ -28,6 +28,7 @@ What this fork changes:
 - Private Telegram bot: query accounts, machines and status; resume, suspend, wake and manage keepalive; drop a lease. Offline alerts are off by default and deduplicated per offline event.
 - Creates its tables automatically once D1 is bound; set the administrator account and password on first visit, then protect the management API and terminal with the built-in login.
 - Salted password hashing; API keys are stored with AES-256-GCM and the login cookie is HttpOnly.
+- A dark interface by default, with light and system themes; the choice is stored locally and applied before first paint. Geist and Geist Mono are served from the project, and a mobile bottom bar keeps machines, activity, Telegram and the theme one tap away.
 - Desktop and mobile interfaces, a local demo, and backend and browser tests.
 
 ## Local preview
