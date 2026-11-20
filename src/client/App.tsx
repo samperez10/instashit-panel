@@ -87,8 +87,7 @@ function Dashboard({session,signedOut}:{session:Session;signedOut:()=>void}){
   const themeAction='Theme: '+themeChoice+'. Switch to '+nextTheme+'.';
   const selected=route.selected,history=route.view==='history',telegramOpen=route.view==='telegram';
   const setSelected=(selected:string)=>navigate({view:'machines',selected});
-  const setHistory=(open:boolean)=>navigate({view:open?'history':'machines',selected},!open);
-  const setTelegramOpen=(open:boolean)=>navigate({view:open?'telegram':'machines',selected},!open);
+  const openHistory=()=>navigate({view:'history',selected});
   const terminalWindows=useTerminalWindows();
   const desktopWindows=useTerminalWindows();
   const [activeSurface,setActiveSurface]=useState<'terminal'|'desktop'>('terminal');
@@ -109,6 +108,7 @@ function Dashboard({session,signedOut}:{session:Session;signedOut:()=>void}){
   const [visible,setVisible]=useState(!document.hidden),[tick,setTick]=useState(0);
   const notify=useCallback((text:string,error=false)=>setToast({text,error}),[]);
   const authError=useCallback((e:unknown)=>{if(e instanceof ApiError&&e.code==='authentication_required')signedOut();},[signedOut]);
+  const refreshActions=useCallback(()=>{void api<{actions:Action[]}>('/api/actions').then(r=>setActions(r.actions)).catch(error=>{authError(error);notify(message(error),true);});},[authError,notify]);
   const refreshOne=useCallback(async(a:Account)=>{
     const ticket=(seq.current[a.id]||0)+1;seq.current[a.id]=ticket;
     try{
@@ -195,15 +195,15 @@ function Dashboard({session,signedOut}:{session:Session;signedOut:()=>void}){
     try{
       const {action:a}=await api<{action:Action}>('/api/accounts/'+row.account.id+'/machines/'+row.machine.id+'/actions',{method:'POST',body:{type,requestId}});
       setActions(p=>merge(p,a));
-      if(a.state==='failed'){notify(a.errorMessage||'The operation failed.',true);setHistory(true);}
-      else if(a.state==='unknown'){notify('Result unconfirmed. Retry the original request from the activity log.',true);setHistory(true);}
+      if(a.state==='failed'){notify(a.errorMessage||'The operation failed.',true);openHistory();}
+      else if(a.state==='unknown'){notify('Result unconfirmed. Retry the original request from the activity log.',true);openHistory();}
       else notify(a.state==='succeeded'?'Operation complete.':'Submitted '+actionLabels[type]+'; confirming the result.');
       await refreshOne(row.account);
     }catch(e){
       authError(e);notify(message(e),true);
       if(e instanceof ApiError&&(e.code==='network_error'||e.status>=500)){
         const a:Action={id:requestId,accountId:row.account.id,machineId:row.machine.id,machineName:row.machine.name,type,source:retry?.source||'web',state:'unknown',operationId:null,phase:'',errorCode:e.code,errorMessage:'The connection dropped and the result is unconfirmed. Retrying reuses the original request.',createdAt:retry?.createdAt||new Date().toISOString(),updatedAt:new Date().toISOString(),processesPreserved:null};
-        setActions(p=>merge(p,a));setHistory(true);
+        setActions(p=>merge(p,a));openHistory();
       }
     }finally{submitLock.current.delete(row.machine.id);setSubmitting(new Set(submitLock.current));}
   }
@@ -215,7 +215,7 @@ function Dashboard({session,signedOut}:{session:Session;signedOut:()=>void}){
   function control(r:MachineRow){
     const busy=busyMap.get(r.machine.id);
     if(submitting.has(r.machine.id)||(busy&&pending(busy)))return <button className="button compact subtle" disabled><LoaderCircle size={14} className="spin"/>Working</button>;
-    if(busy?.state==='unknown')return <button className="button compact" onClick={()=>setHistory(true)}><CircleAlert size={14}/>Unconfirmed</button>;
+    if(busy?.state==='unknown')return <button className="button compact" onClick={()=>openHistory()}><CircleAlert size={14}/>Unconfirmed</button>;
     const type=r.machine.state==='running'?'suspend':r.machine.state==='suspended'?'resume':r.machine.state==='stopped'?'start':null;
     if(!type||r.machine.operationId)return <span className="muted operation-hint">Waiting for the current operation</span>;
     return <button className={'button compact '+(type==='suspend'?'':'resume-button')} disabled={r.stale} onClick={()=>void change(r,type)}>{type==='suspend'?<Pause size={14}/>:<Play size={14}/>} {actionLabels[type]}</button>;
@@ -249,14 +249,16 @@ function Dashboard({session,signedOut}:{session:Session;signedOut:()=>void}){
       <div className="sidebar-caption">Workspace</div>
       <a {...link({view:'machines',selected:'all'})} className={'nav-item '+(selected==='all'&&route.view==='machines'?'selected':'')} aria-current={selected==='all'&&route.view==='machines'?'page':undefined}><Layers3 size={18}/><span>All machines</span><span className="nav-count">{total}</span></a>
       <a {...link({view:'history',selected})} className={'nav-item '+(history?'selected':'')} aria-current={history?'page':undefined}><Activity size={18}/><span>Activity log</span>{actions.some(unresolved)&&<span className="nav-count">{actions.filter(unresolved).length}</span>}</a>
+      <a {...link({view:'telegram',selected})} className={'nav-item '+(telegramOpen?'selected':'')} aria-current={telegramOpen?'page':undefined}><Send size={18}/><span>Telegram</span></a>
       <div className="sidebar-caption account-caption"><span>Connected accounts <span>{accounts.length}</span></span><button className="icon-button" aria-label="Add account" onClick={()=>setForm('new')}><Plus size={17}/></button></div>
       <div className="account-nav">{accounts.map(a=><div key={a.id} className={'account-nav-row '+(selected===a.id&&route.view==='machines'?'selected':'')}><a {...link({view:'machines',selected:a.id})} className="account-select" aria-current={selected===a.id&&route.view==='machines'?'page':undefined}><span className={'connection-dot '+(!a.enabled?'disabled':snapshots[a.id]?.error?'bad':'good')}/><span><strong>{a.label}</strong><small>{a.enabled?a.login||a.email||'Connected':'Disabled'}</small></span></a><button className="icon-button" aria-label={'Manage account '+a.label} onClick={()=>setForm(a)}><Ellipsis size={18}/></button></div>)}</div>
       <button className="add-account" onClick={()=>setForm('new')}><Plus size={16}/>Connect another account</button>
       <div className="sidebar-bottom"><div className="protected"><ShieldCheck size={16}/>{isDemo?'Local demo workspace':'Private access protected'}</div><div className="profile"><span className="profile-avatar">{session.username[0]?.toUpperCase()||'I'}</span><div><strong>{session.username}</strong><small>Administrator</small></div><button className="icon-button" aria-label="Sign out" onClick={()=>void logout()}><LogOut size={16}/></button></div></div>
     </aside>
-    <main className="main"><header className="topbar"><div className="breadcrumb">Workspace<ChevronRight size={14}/><strong>{history?'Activity log':telegramOpen?'Telegram':selected==='all'?'All machines':accounts.find(a=>a.id===selected)?.label}</strong></div><div className="topbar-links"><button className="icon-button theme-toggle" aria-label={themeAction} title={themeAction} onClick={cycleTheme}><ThemeIcon size={16}/></button><a {...link({view:'telegram',selected})} className="text-button telegram-settings" aria-label="Telegram settings" aria-current={telegramOpen?'page':undefined}><Send size={14}/>Telegram</a><a className="official-link" href="https://dashboard.instabox.sh" target="_blank" rel="noreferrer">Official console<ArrowUpRight size={14}/></a><button className="icon-button mobile-logout" aria-label="Sign out" onClick={()=>void logout()}><LogOut size={16}/></button></div></header>
+    <main className="main"><header className="topbar"><div className="breadcrumb">Workspace<ChevronRight size={14}/><strong>{history?'Activity log':telegramOpen?'Telegram':selected==='all'?'All machines':accounts.find(a=>a.id===selected)?.label}</strong></div><div className="topbar-links"><button className="icon-button theme-toggle" aria-label={themeAction} title={themeAction} onClick={cycleTheme}><ThemeIcon size={16}/></button><a className="official-link" href="https://dashboard.instabox.sh" target="_blank" rel="noreferrer">Official console<ArrowUpRight size={14}/></a><button className="icon-button mobile-logout" aria-label="Sign out" onClick={()=>void logout()}><LogOut size={16}/></button></div></header>
     <div className="content">
       {isDemo&&<div className="demo-banner"><span className="demo-dot"/><strong>Demo mode</strong><span>Sample accounts and machines. Buttons never touch real resources.</span></div>}
+      {history?<HistoryPage actions={actions} accounts={accounts} submitting={submitting} retry={retry} onRefresh={refreshActions}/>:telegramOpen?<><div className="page-heading"><div><h1>Telegram bot</h1><p>Control machines and receive offline alerts in a private chat.</p></div></div><TelegramForm/></>:<>
       <div className="page-heading"><div><h1>{selected==='all'?'Machine overview':accounts.find(a=>a.id===selected)?.label}</h1><p>Every machine, in one place.</p></div><button className="button primary" onClick={()=>setForm('new')}><Plus size={17}/>Add account</button></div>
       <div className="mobile-scope"><label>Account<select aria-label="Current account" value={selected} onChange={e=>setSelected(e.target.value)}><option value="all">All accounts</option>{accounts.map(a=><option value={a.id} key={a.id}>{a.label}{a.enabled?'':' (disabled)'}</option>)}</select></label>{selected!=='all'&&<button className="button compact" onClick={()=>setForm(accounts.find(a=>a.id===selected)!)}>Manage account</button>}</div>
       <div className="stats"><div className="stat"><span className="stat-icon"><Server size={20}/></span><div><span className="stat-label">Machines</span><strong>{rows.length}<small>machines</small></strong></div><span className="stat-note">{accounts.filter(a=>a.enabled).length} accounts enabled</span></div><div className="stat"><span className="stat-icon running"><Activity size={20}/></span><div><span className="stat-label">Running</span><strong>{rows.filter(r=>!r.stale&&r.machine.state==='running').length}<small>machines</small></strong></div><span className="stat-note">Up right now</span></div><div className="stat"><span className="stat-icon paused"><Pause size={20}/></span><div><span className="stat-label">Suspended</span><strong>{rows.filter(r=>!r.stale&&r.machine.state==='suspended').length}<small>machines</small></strong></div><span className="stat-note">Ready when you are</span></div></div>
@@ -278,12 +280,12 @@ function Dashboard({session,signedOut}:{session:Session;signedOut:()=>void}){
         <footer className="panel-footer"><span><ShieldCheck size={14}/>State checks never wake a machine or reset its idle timer.</span><span>{refreshing?'Syncing…':errors.length?'Some accounts did not sync':'Synced per account'}</span></footer>
       </section>
       <div className="bottom-note"><Pause size={15}/><span>Machines with keepalive on renew their lease automatically inside the time window. Terminal activity also counts as machine activity.</span></div>
+      </>}
     </div><footer className="site-footer"><span>© {new Date().getFullYear()} <a href="https://github.com/meicuode/InstaBoxPanel" target="_blank" rel="noopener noreferrer">InstaBoxPanel</a> · English fork</span><span aria-hidden="true">·</span><a href="https://instabox.sh" target="_blank" rel="noopener noreferrer">InstaBox</a></footer></main>
     <nav className="mobile-dock" aria-label="Primary">
       <a {...link({view:'machines',selected:'all'})} className={selected==='all'&&route.view==='machines'?'active':''} aria-current={selected==='all'&&route.view==='machines'?'page':undefined}><Layers3 size={18}/><span>Machines</span></a>
       <a {...link({view:'history',selected})} className={history?'active':''} aria-current={history?'page':undefined}><Activity size={18}/><span>Activity</span></a>
       <a {...link({view:'telegram',selected})} className={telegramOpen?'active':''} aria-current={telegramOpen?'page':undefined}><Send size={18}/><span>Telegram</span></a>
-      <button type="button" onClick={cycleTheme} aria-label={themeAction} title={themeAction}><ThemeIcon size={18}/><span>{themeChoice==='system'?'System':themeChoice==='dark'?'Dark':'Light'}</span></button>
     </nav>
     {toast&&<div className={'toast '+(toast.error?'toast-error':'')} role={toast.error?'alert':'status'}>{toast.error?<CircleAlert size={18}/>:<Check size={18}/>}<span>{toast.text}</span><button className="icon-button" aria-label="Dismiss" onClick={()=>setToast(null)}><X size={16}/></button></div>}
     {form&&<AccountForm current={form==='new'?null:form} close={()=>setForm(null)} saved={reloadAccounts}/>}
@@ -292,13 +294,20 @@ function Dashboard({session,signedOut}:{session:Session;signedOut:()=>void}){
     {fileRow&&<Suspense fallback={<div className="toast">Loading files…</div>}><FilePane key={fileRow.machine.id} row={latest(fileRow)} onClose={()=>setFileRow(null)} onAuthError={authError}/></Suspense>}
     {portRow&&<Suspense fallback={<div className="toast">Loading port forwarding…</div>}><PortPane key={portRow.machine.id} row={latest(portRow)} onClose={()=>setPortRow(null)} onAuthError={authError}/></Suspense>}
     {keepaliveRow&&<KeepaliveForm row={latest(keepaliveRow)} overview={keepalive} close={()=>setKeepaliveRow(null)} saved={value=>{setKeepalive(value);notify('Keepalive settings saved.');}}/>}
-    {telegramOpen&&<TelegramForm close={()=>setTelegramOpen(false)}/>}
     {terminalWindows.windows.map(({row:terminal,minimized},index)=><Suspense key={terminal.machine.id} fallback={<div className="toast" role="status">Loading terminal…</div>}><TerminalPane row={latest(terminal)} control={control(latest(terminal))} index={index} active={activeSurface==='terminal'&&terminalWindows.activeId===terminal.machine.id} minimized={minimized} onActivate={()=>{setActiveSurface('terminal');terminalWindows.activate(terminal.machine.id);}} onMinimize={()=>terminalWindows.hide(terminal.machine.id,false)} onClose={()=>terminalWindows.hide(terminal.machine.id,true)}/></Suspense>)}
     <TerminalDock windows={terminalWindows.windows.filter(item=>item.minimized)} restore={id=>{setActiveSurface('terminal');terminalWindows.restore(id);}} close={terminalWindows.close}/>
     {desktopWindows.windows.map(({row,minimized},index)=><Suspense key={row.machine.id} fallback={<div className="toast">Loading desktop…</div>}><DesktopPane row={latest(row)} index={index} active={activeSurface==='desktop'&&desktopWindows.activeId===row.machine.id} minimized={minimized} onActivate={()=>{setActiveSurface('desktop');desktopWindows.activate(row.machine.id);}} onMinimize={()=>desktopWindows.hide(row.machine.id,false)} onClose={()=>desktopWindows.close(row.machine.id)}/></Suspense>)}
     {!!desktopWindows.windows.some(item=>item.minimized)&&<aside className="desktop-dock" aria-label="Minimized remote desktops">{desktopWindows.windows.filter(item=>item.minimized).map(({row})=><div key={row.machine.id}><button aria-label={'Restore remote desktop for '+row.machine.name} onClick={()=>{setActiveSurface('desktop');desktopWindows.restore(row.machine.id);}}><Monitor size={16}/>{row.machine.name}</button><button aria-label={'Disconnect remote desktop for '+row.machine.name} onClick={()=>desktopWindows.close(row.machine.id)}><X size={15}/></button></div>)}</aside>}
-    {history&&<Modal title="Activity log" onClose={()=>setHistory(false)} wide><p className="dialog-description">Track operations from the web, Telegram and the keepalive scheduler. This survives a page refresh.</p>{!actions.length?<div className="empty"><Activity size={30}/><h3>No activity yet</h3></div>:<div className="history-list">{actions.map(a=><div className="history-row" key={a.id}><span className={'history-icon '+a.state}>{pending(a)?<LoaderCircle size={18} className="spin"/>:a.state==='succeeded'?<Check size={18}/>:<CircleAlert size={18}/>}</span><div className="history-body"><strong>{actionLabels[a.type]} · {a.machineName}</strong><small>{accounts.find(x=>x.id===a.accountId)?.label||'Removed account'} · {when(a.createdAt)}</small><p className="history-origin">Source: {actionSourceLabels[a.source||'unknown']}</p>{a.errorMessage&&<p className="history-error">{a.errorMessage}</p>}{a.type==='resume'&&a.processesPreserved===false&&<p className="history-error">The machine restarted and the previous processes were not preserved.</p>}</div><div className="history-result"><span>{{submitting:'Submitting',queued:'Queued',running:'Running',succeeded:'Complete',failed:'Failed',unknown:'Unconfirmed'}[a.state]}</span>{a.state==='unknown'&&<button className="button compact" disabled={submitting.has(a.machineId)} onClick={()=>retry(a)}>Retry original request</button>}</div></div>)}</div>}</Modal>}
+
   </div>;
+}
+function HistoryPage({actions,accounts,submitting,retry,onRefresh}:{actions:Action[];accounts:Account[];submitting:Set<string>;retry:(action:Action)=>void;onRefresh:()=>void}){
+  return <>
+    <div className="page-heading"><div><h1>Activity log</h1><p>Operations from the web, Telegram and keepalive, newest first.</p></div><button className="button" onClick={onRefresh}><RefreshCw size={15}/>Refresh</button></div>
+    <section className="activity-panel" aria-label="Activity log">
+      {!actions.length?<div className="empty"><Activity size={30}/><h3>No activity yet</h3><p>Machine actions and keepalive work will appear here.</p></div>:<div className="history-list">{actions.map(a=><div className="history-row" key={a.id}><span className={'history-icon '+a.state}>{pending(a)?<LoaderCircle size={18} className="spin"/>:a.state==='succeeded'?<Check size={18}/>:<CircleAlert size={18}/>}</span><div className="history-body"><strong>{actionLabels[a.type]} · {a.machineName}</strong><small>{accounts.find(x=>x.id===a.accountId)?.label||'Removed account'} · {when(a.createdAt)}</small><p className="history-origin">Source: {actionSourceLabels[a.source||'unknown']}</p>{a.errorMessage&&<p className="history-error">{a.errorMessage}</p>}{a.type==='resume'&&a.processesPreserved===false&&<p className="history-error">The machine restarted and the previous processes were not preserved.</p>}</div><div className="history-result"><span>{{submitting:'Submitting',queued:'Queued',running:'Running',succeeded:'Complete',failed:'Failed',unknown:'Unconfirmed'}[a.state]}</span>{a.state==='unknown'&&<button className="button compact" disabled={submitting.has(a.machineId)} onClick={()=>retry(a)}>Retry original request</button>}</div></div>)}</div>}
+    </section>
+  </>;
 }
 function Details({row,control,close,stop,busy,terminal,desktop,snapshots,ports,files}:{row:MachineRow;control:ReactNode;close:()=>void;stop:()=>void;busy:boolean;terminal:()=>void;desktop:()=>void;snapshots:()=>void;ports:()=>void;files:()=>void}){
   const [confirm,setConfirm]=useState(false);const m=row.machine;

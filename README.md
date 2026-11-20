@@ -28,7 +28,7 @@ What this fork changes:
 - Private Telegram bot: query accounts, machines and status; resume, suspend, wake and manage keepalive; drop a lease. Offline alerts are off by default and deduplicated per offline event.
 - Creates its tables automatically once D1 is bound; set the administrator account and password on first visit, then protect the management API and terminal with the built-in login.
 - Salted password hashing; API keys are stored with AES-256-GCM and the login cookie is HttpOnly.
-- A dark interface by default, with light and system themes; the choice is stored locally and applied before first paint. Geist and Geist Mono are served from the project, and a mobile bottom bar keeps machines, activity, Telegram and the theme one tap away.
+- A dark interface by default, with light and system themes; the choice is stored locally and applied before first paint. Geist and Geist Mono are served from the project, and a mobile bottom bar keeps machines, activity and Telegram one tap away.
 - Desktop and mobile interfaces, a local demo, and backend and browser tests.
 
 ## Local preview
@@ -50,7 +50,7 @@ On Windows PowerShell, if npm.ps1 is blocked, use npm.cmd / npx.cmd instead.
 
 ## Theme and interface
 
-Dark is the default. The theme button in the topbar (desktop) or the **Theme** item in the mobile bottom bar cycles **dark → light → system**. The choice is stored in `localStorage` as `instabox-theme` and applied by an inline script in `index.html` before the first paint, so the page never flashes the wrong theme. System mode follows `prefers-color-scheme`, including live changes while the panel is open.
+Dark is the default. The theme button in the topbar cycles **dark → light → system** on both desktop and mobile. The choice is stored in `localStorage` as `instabox-theme` and applied by an inline script in `index.html` before the first paint, so the page never flashes the wrong theme. System mode follows `prefers-color-scheme`, including live changes while the panel is open.
 
 The visual layer is intentionally inspired by the Enzonic panel:
 
@@ -58,7 +58,7 @@ The visual layer is intentionally inspired by the Enzonic panel:
 - light: cream background `#efe8db`, surfaces `#fbf8f0`, ink `#17130d`, olive-lime text `#3b6300`
 - Geist and Geist Mono are served locally from `public/fonts` under the SIL Open Font License (`public/fonts/OFL.txt`)
 - cards use 18–24 px radii, pill filters and compact mono data labels; the header carries a thin aurora line and a soft purple/amber glow
-- the mobile bottom bar keeps Machines, Activity, Telegram and the theme control one tap away
+- the mobile bottom bar keeps Machines, Activity and Telegram one tap away, all as real routes; the theme control stays in the topbar
 
 `src/client/styles.css` keeps the original layout rules. `src/client/theme.css` overrides surfaces, color, borders, radii and typography; `src/client/files.css` carries the same tokens because it is a lazy-loaded chunk. The theme is purely presentational and does not change the InstaBox API, keepalive behavior or machine controls. It adds no build step, binding, secret or migration: `npm run build` copies the fonts from `public/fonts` into the Worker assets and `npx wrangler deploy` publishes them like any other static file. The existing Workers Builds deploy command and the local `npm run deploy` (which runs `npm run build && wrangler deploy`) stay the same.
 

@@ -1,10 +1,9 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import { Check, LoaderCircle, Send } from 'lucide-react';
-import { Modal } from './App';
 import { api, isDemo } from './api';
 import type { TelegramStatus } from '../shared/telegram';
 
-export default function TelegramForm({ close }: { close: () => void }) {
+export default function TelegramForm() {
   const [status, setStatus] = useState<TelegramStatus | null>(null);
   const [token, setToken] = useState(''), [chatId, setChatId] = useState(''), [notifyOffline, setNotifyOffline] = useState(false);
   const [busy, setBusy] = useState(false), [error, setError] = useState(''), [confirm, setConfirm] = useState(false);
@@ -33,11 +32,10 @@ export default function TelegramForm({ close }: { close: () => void }) {
     } catch (error) { setError(error instanceof Error ? error.message : 'Could not disconnect.'); }
     finally { setBusy(false); }
   }
-  return <Modal title="Telegram bot" onClose={() => { if (!busy) close(); }}>
-    <p className="dialog-description">Use buttons in your private chat to see accounts, machines and state, resume or suspend machines, and manage keepalive.</p>
+  return <section className="settings-page" aria-label="Telegram bot">
     {isDemo && <div className="notice">Demo mode only shows the settings. It never contacts a bot or sends messages.</div>}
     {error && <div className="notice error" role="alert">{error}</div>}
-    {!status ? <p className="field-help">Loading configuration…</p> : <form className="account-form telegram-form" onSubmit={save}>
+    {!status ? <div className="settings-card"><p className="field-help">Loading configuration…</p></div> : <form className="account-form telegram-form settings-card" onSubmit={save}>
       {status.enabled && <div className="notice telegram-connected"><Check size={17}/>Bound to @{status.username} · private chat {status.chatId}</div>}
       <label>Bot token<input type="password" autoComplete="new-password" value={token} required={status.tokenRequired} disabled={busy} placeholder={status.enabled ? status.tokenRequired ? 'Re-enter the original bot token to restore the binding' : 'Leave blank to keep the saved token; disconnect before switching bots' : 'Create a bot with @BotFather and paste its token'} onChange={event => setToken(event.target.value)}/></label>
       <label>Private chat ID<input inputMode="numeric" pattern="[1-9][0-9]{0,15}" required value={chatId} disabled={busy} onChange={event => setChatId(event.target.value)} placeholder="Your numeric Telegram user ID"/></label>
@@ -50,5 +48,5 @@ export default function TelegramForm({ close }: { close: () => void }) {
       <div className="dialog-footer">{status.enabled && <button className="text-button danger-text" type="button" disabled={busy} onClick={() => setConfirm(true)}>Disconnect</button>}<button className="button primary" disabled={busy}>{busy ? <LoaderCircle size={16} className="spin"/> : <Send size={16}/>}{status.enabled ? 'Save bot settings' : 'Connect bot'}</button></div>
       {confirm && <div className="delete-confirm"><p>Disconnecting stops Telegram control and alerts. Keepalive is not affected.</p><button type="button" className="button danger" disabled={busy} onClick={() => void disconnect()}>Disconnect bot</button><button type="button" className="button subtle" onClick={() => setConfirm(false)}>Cancel</button></div>}
     </form>}
-  </Modal>;
+  </section>;
 }

@@ -588,7 +588,7 @@ select option{background:var(--surface);color:var(--fg)}
 .toast{z-index:300}
 .account-select strong,.account-select small{max-width:138px}
 .machine-panel{box-shadow:inset 0 1px 0 color-mix(in srgb,#fff 3%,transparent),var(--shadow-soft)}
-@media (max-width:720px){.topbar-links .theme-toggle{display:none}.sidebar{grid-template-columns:1fr}.sidebar .nav-item{display:none}}
+@media (max-width:720px){.sidebar{grid-template-columns:1fr}.sidebar .nav-item{display:none}}
 :root[data-theme="light"] .topbar::before{opacity:.5}
 :root[data-theme="light"] .topbar::after{opacity:.3}
 .modal{width:min(510px,calc(100vw - 32px));overscroll-behavior:contain}
@@ -611,3 +611,19 @@ select option{background:var(--surface);color:var(--fg)}
 .sidebar{overflow:hidden}
 .sidebar::before{content:"";position:absolute;left:-60px;right:30%;top:-90px;height:210px;background:radial-gradient(60% 100% at 35% 0%,rgba(139,92,246,.3),transparent 70%);filter:blur(32px);pointer-events:none}
 .dialog-description code,.field-help code,.notice code,.account-form code{font-family:var(--font-data);font-size:.92em;color:var(--lime-text);background:var(--lime-soft);border-radius:4px;padding:1px 4px}
+
+/* ------------------------------------------------------- routed settings -- */
+.settings-page{width:min(820px,100%)}
+.settings-card{background:var(--surface);border:1px solid var(--line);border-radius:var(--radius-xl);padding:24px;box-shadow:var(--shadow-soft)}
+.settings-card .dialog-footer{border-top:1px solid var(--line-soft);margin-top:8px;padding-top:16px}
+.activity-panel{background:var(--surface);border:1px solid var(--line);border-radius:var(--radius-xl);padding:6px 22px;box-shadow:var(--shadow-soft)}
+.activity-panel .history-list{margin:0}
+.activity-panel .history-row{padding:18px 0}
+.activity-panel .history-row:last-child{border-bottom:0}
+.activity-panel .empty{padding:46px 12px}
+@media (max-width:720px){
+  .topbar-links .telegram-settings{display:none}
+  .settings-card{padding:18px 16px}
+  .activity-panel{padding:4px 16px}
+  .activity-panel .history-row{gap:9px;padding:15px 0}
+}
