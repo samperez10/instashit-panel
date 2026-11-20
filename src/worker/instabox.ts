@@ -97,7 +97,12 @@ export class Instabox {
   }
   /** Drop the lease so the machine returns to normal idle pausing. */
   async releaseLease(id: string, leaseName: string): Promise<void> {
-    await this.response('/v1/machines/' + encodeURIComponent(id) + '/activity-leases/' + encodeURIComponent(leaseName), { method: 'DELETE' });
+    try {
+      await this.response('/v1/machines/' + encodeURIComponent(id) + '/activity-leases/' + encodeURIComponent(leaseName), { method: 'DELETE' });
+    } catch (error) {
+      // No lease is the desired end state; treat it as success.
+      if (!(error instanceof PanelError && error.status === 404)) throw error;
+    }
   }
   /** Wake a machine paused by hand; unlike a lease request, this never changes run state on a running machine. */
   async wake(id: string): Promise<UpstreamOperation> {
