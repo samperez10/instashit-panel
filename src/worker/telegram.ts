@@ -160,6 +160,8 @@ export async function saveTelegram(env: AutomationEnv, value: unknown, origin: s
   const identity = await telegram.request('getMe');
   if (!identity?.is_bot || typeof identity.username !== 'string') throw new PanelError(502, 'invalid_bot', 'Telegram did not confirm this bot.');
   if (previous && !oldToken && identity.username !== previous.username) throw new PanelError(409, 'bot_already_bound', 'Use the original bot token to restore an existing binding, or disconnect before switching bots.');
+  if (String(identity.id) === body.chatId)
+    throw new PanelError(400, 'bot_chat_id', 'That is the bot ID, not your user ID. Use the number @userinfobot gives you; the bot ID is the prefix before the colon in the token.');
   const chat = await telegram.request('getChat', { chat_id: body.chatId });
   if (chat?.type !== 'private' || String(chat.id) !== body.chatId) throw new PanelError(400, 'private_chat_required', 'Bind only your own private chat. Groups and channels are not supported.');
   await enableAutomation(env, dataKey);
