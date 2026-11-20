@@ -48,6 +48,20 @@ Production builds do not include the demo endpoints. A real connection requires 
 
 On Windows PowerShell, if npm.ps1 is blocked, use npm.cmd / npx.cmd instead.
 
+## Theme and interface
+
+Dark is the default. The theme button in the topbar (desktop) or the **Theme** item in the mobile bottom bar cycles **dark → light → system**. The choice is stored in `localStorage` as `instabox-theme` and applied by an inline script in `index.html` before the first paint, so the page never flashes the wrong theme. System mode follows `prefers-color-scheme`, including live changes while the panel is open.
+
+The visual layer is intentionally inspired by the Enzonic panel:
+
+- dark: warm near-black background `#0b0906`, surfaces `#17120c`, text `#f6f1e7`, lime accent `#b2ff00`
+- light: cream background `#efe8db`, surfaces `#fbf8f0`, ink `#17130d`, olive-lime text `#3b6300`
+- Geist and Geist Mono are served locally from `public/fonts` under the SIL Open Font License (`public/fonts/OFL.txt`)
+- cards use 18–24 px radii, pill filters and compact mono data labels; the header carries a thin aurora line and a soft purple/amber glow
+- the mobile bottom bar keeps Machines, Activity, Telegram and the theme control one tap away
+
+`src/client/styles.css` keeps the original layout rules. `src/client/theme.css` overrides surfaces, color, borders, radii and typography; `src/client/files.css` carries the same tokens because it is a lazy-loaded chunk. The theme is purely presentational and does not change the InstaBox API, keepalive behavior or machine controls.
+
 ## Deployment
 
 Recommended flow: **deploy the Worker → bind D1 as DB in the Cloudflare dashboard → open the site and create the administrator → add an InstaBox account**.
