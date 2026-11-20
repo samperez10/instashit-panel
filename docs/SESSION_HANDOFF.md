@@ -4,6 +4,8 @@ Date: 2026-11-20. This pass translates the handoff into English and documents th
 
 ## Current state: lease keepalive and webhook Telegram
 
+Snapshot library: `/snapshots?account=…&machine=…` is a routed page (sidebar, mobile bar, machine row archive icon, machine details). It has account/machine/status/sort filters, search, a summary, card-footer Delete, a create dialog and an in-progress request strip. Polling is 5s only while work is active, otherwise 60s. `SnapshotPane.tsx` is the page; `snapshots.ts` is unchanged.
+
 Interface theme: dark is the default; light and system follow. The choice is stored in `localStorage` as `instabox-theme`, applied by an inline script in `index.html` before first paint, and managed by `src/client/theme.ts`. `src/client/styles.css` keeps the original layout while `src/client/theme.css` supplies the Enzonic-inspired token layer (warm near-black and cream, lime accent, Geist and Geist Mono from `public/fonts`). A topbar control cycles dark → light → system on both desktop and mobile; the mobile bottom bar holds only the three routed views (Machines, Activity, Telegram).
 
 Keepalive now uses official activity leases instead of resume calls, and the Telegram bot runs on a webhook (there is no polling loop). The implementation looks like this:
@@ -88,7 +90,7 @@ The earlier handoff's description that this was "only a feasibility study, with 
 ## Desktop and snapshots completed earlier
 
 - `DesktopPane.tsx`, `desktop.ts`: noVNC desktop, floating window, takeover/hand-back, recent operations, status stream with polling fallback, read-only mode when status is lost, reconnect; a maximum of eight windows together with terminals.
-- `SnapshotPane.tsx`, `snapshots.ts`: machine/account snapshot lists, full or system-disk-only creation, delete after name confirmation, D1 idempotent requests and state recovery; migration `0008` runs automatically.
+- `SnapshotPane.tsx`, `snapshots.ts`: routed snapshot library with filters/search, create dialog, card-footer delete with name confirmation, D1 idempotent requests and state recovery; migration `0008` runs automatically.
 - Demo data, shared types, authentication/cross-account/ticket protection/real Workers WebSocket tests and browser checks.
 - `instabox_computer` registered remotely with a backup of the original Codex configuration; MCP screenshot, input, save, refusing input during manual control and resuming after hand-back were tested. No reinstall is needed.
 - This round fixed the noVNC browser acceptance: it now uses a real local WebSocket, responds correctly to the client's pixel format and verifies actual pixels and mouse/keyboard input.

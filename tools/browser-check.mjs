@@ -149,7 +149,7 @@ try{
   await page.setViewportSize({width:390,height:844});await page.getByRole('combobox',{name:'Current account'}).selectOption('demo-lab');assert.equal(await page.locator('.machines tbody tr').count(),2);
   await page.getByRole('combobox',{name:'Current account'}).selectOption('all');assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),'mobile horizontal overflow');
   assert.equal(await page.locator('.mobile-dock').isVisible(),true);
-  assert.equal(await page.locator('.mobile-dock a').count(),3);assert.equal(await page.locator('.mobile-dock button').count(),0);
+  assert.equal(await page.locator('.mobile-dock a').count(),4);assert.equal(await page.locator('.mobile-dock button').count(),0);
   await page.locator('.topbar .theme-toggle').click();assert.equal(await page.evaluate(()=>document.documentElement.dataset.theme),'light');
   await page.locator('.topbar .theme-toggle').click();
   await page.locator('.topbar .theme-toggle').click();assert.equal(await page.evaluate(()=>document.documentElement.dataset.theme),'dark');

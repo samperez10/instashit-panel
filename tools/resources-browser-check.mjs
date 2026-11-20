@@ -18,19 +18,27 @@ export async function checkResourceViews(page,output) {
   await desktop.getByRole('button',{name:'Close remote desktop',exact:true}).click();await desktop.waitFor({state:'detached'});
 
   await page.getByRole('button',{name:'View snapshots for development',exact:true}).click();
-  const modal=page.getByRole('dialog',{name:'development · Snapshots',exact:true});await modal.getByText('initial-backup',{exact:true}).waitFor();
-  await modal.getByRole('button',{name:'New snapshot',exact:true}).click();await modal.getByLabel('Snapshot name',{exact:true}).fill('browser-snapshot');
-  await modal.getByLabel('Snapshot description',{exact:true}).fill('Browser check');await modal.getByLabel('Save system files only, excluding /data',{exact:true}).check();
-  await modal.getByRole('button',{name:'Create snapshot',exact:true}).click();const card=modal.locator('.snapshot-card').filter({hasText:'browser-snapshot'});await card.waitFor();await card.getByText('Ready',{exact:true}).waitFor();await card.getByText('System files only',{exact:true}).waitFor();
+  await page.locator('.snapshot-page').waitFor();
+  await page.getByRole('button',{name:'New snapshot',exact:true}).click();
+  const create=page.getByRole('dialog',{name:'New snapshot',exact:true});
+  await create.getByLabel('Snapshot name',{exact:true}).fill('browser-snapshot');
+  await create.getByLabel('Description',{exact:true}).fill('Browser check');
+  await create.getByLabel('System files only, excluding /data',{exact:true}).check();
+  await create.getByRole('button',{name:'Create snapshot',exact:true}).click();
+  const card=page.locator('.snapshot-card').filter({hasText:'browser-snapshot'});await card.waitFor();await card.getByText('Ready',{exact:true}).waitFor();await card.getByText('System files only',{exact:true}).waitFor();
   await page.screenshot({path:path.join(output,'snapshot-list.png')});
-  await card.getByRole('button',{name:'Delete snapshot browser-snapshot',exact:true}).click();
-  const confirm=modal.getByRole('button',{name:'Delete snapshot',exact:true});assert.equal(await confirm.isDisabled(),true);
-  await modal.getByLabel('Confirm snapshot name',{exact:true}).fill('wrong');assert.equal(await confirm.isDisabled(),true);
-  await modal.getByLabel('Confirm snapshot name',{exact:true}).fill('browser-snapshot');await confirm.click();await card.waitFor({state:'detached'});
-  await modal.getByRole('button',{name:'Close',exact:true}).click();
+  await card.getByRole('button',{name:'Delete',exact:true}).click();
+  const remove=page.getByRole('dialog',{name:/Delete "browser-snapshot"/});
+  const confirm=remove.getByRole('button',{name:'Delete snapshot',exact:true});assert.equal(await confirm.isDisabled(),true);
+  await remove.getByLabel('Type the snapshot name to confirm',{exact:true}).fill('wrong');assert.equal(await confirm.isDisabled(),true);
+  await remove.getByLabel('Type the snapshot name to confirm',{exact:true}).fill('browser-snapshot');await confirm.click();await card.waitFor({state:'detached'});
+  await page.locator('.sidebar').getByRole('link',{name:'All machines'}).click();
   await page.getByRole('button',{name:'View snapshots for browser-agent',exact:true}).click();
-  const paused=page.getByRole('dialog',{name:'browser-agent · Snapshots',exact:true});assert.equal(await paused.getByRole('button',{name:'New snapshot',exact:true}).isDisabled(),true);await paused.getByRole('button',{name:'Close',exact:true}).click();
-  await page.getByRole('button',{name:'Main account · account snapshots',exact:true}).click();await page.getByRole('dialog',{name:'Main account · Snapshots',exact:true}).getByText('initial-backup',{exact:true}).waitFor();await page.getByRole('dialog').getByRole('button',{name:'Close',exact:true}).click();
+  await page.locator('.snapshot-page').waitFor();
+  await page.getByRole('button',{name:'New snapshot',exact:true}).click();
+  const paused=page.getByRole('dialog',{name:'New snapshot',exact:true});assert.equal(await paused.getByRole('button',{name:'Create snapshot',exact:true}).isDisabled(),true);await paused.getByText('The machine must be running or fully stopped.',{exact:true}).waitFor();await paused.getByRole('button',{name:'Cancel',exact:true}).click();
+  await page.locator('.sidebar').getByRole('link',{name:'Snapshots'}).click();await page.getByText('initial-backup',{exact:true}).waitFor();
+  await page.locator('.sidebar').getByRole('link',{name:'All machines'}).click();
   const viewport=page.viewportSize();await page.setViewportSize({width:390,height:844});await page.getByRole('button',{name:'Open remote desktop for development',exact:true}).click();await desktop.getByRole('textbox',{name:'Demo desktop input'}).waitFor();assert.ok((await desktop.boundingBox()).width<=390);await page.screenshot({path:path.join(output,'desktop-mobile.png')});await desktop.getByRole('button',{name:'Close remote desktop',exact:true}).click();await page.setViewportSize(viewport);
 }
 
@@ -173,19 +181,17 @@ async function checkSnapshotFailureRecovery(page) {
   });
   await page.route('**/api/accounts/vnc-account/snapshots',route=>{lists++;return route.fulfill({json:{snapshots:[],requests:[]}});});
   await page.getByRole('button',{name:'View snapshots for vnc-test',exact:true}).click();
-  const modal=page.getByRole('dialog',{name:'vnc-test · Snapshots',exact:true});
-  await modal.getByText('No snapshots yet',{exact:true}).waitFor();await modal.getByRole('button',{name:'New snapshot',exact:true}).click();
-  const name=modal.getByLabel('Snapshot name',{exact:true});await name.fill('failed-snapshot');
-  await modal.getByRole('button',{name:'Create snapshot',exact:true}).click();await modal.getByText('Snapshot quota is exhausted.',{exact:true}).waitFor();
+  await page.locator('.snapshot-page').getByText('No snapshots yet',{exact:true}).waitFor();
+  await page.getByRole('button',{name:'New snapshot',exact:true}).click();
+  const dialog=page.getByRole('dialog',{name:'New snapshot',exact:true});
+  const name=dialog.getByLabel('Snapshot name',{exact:true});await name.fill('failed-snapshot');
+  await dialog.getByRole('button',{name:'Create snapshot',exact:true}).click();await dialog.getByText('Snapshot quota is exhausted.',{exact:true}).waitFor();
   assert.equal(await name.isDisabled(),false);await name.fill('corrected-snapshot');
-  const refreshed=page.waitForResponse(r=>r.url().endsWith('/snapshots')&&r.request().method()==='GET');
-  await modal.getByRole('button',{name:'Refresh',exact:true}).click();await refreshed;
-  assert.equal(await modal.getByText('Snapshot quota is exhausted.',{exact:true}).isVisible(),true,'refresh preserves submission error');
-  await modal.getByRole('button',{name:'Create snapshot',exact:true}).click();await modal.getByText('Not permitted to create snapshots.',{exact:true}).waitFor();
+  await dialog.getByRole('button',{name:'Create snapshot',exact:true}).click();await dialog.getByText('Not permitted to create snapshots.',{exact:true}).waitFor();
   assert.equal(await name.isDisabled(),false);assert.notEqual(submissions[1].requestId,submissions[0].requestId);
-  await name.fill('uncertain-snapshot');await modal.getByRole('button',{name:'Create snapshot',exact:true}).click();
-  await modal.getByRole('button',{name:'Retry this submission',exact:true}).waitFor();assert.equal(await name.isDisabled(),true);
-  await modal.getByRole('button',{name:'Retry this submission',exact:true}).click();await name.waitFor({state:'detached'});
+  await name.fill('uncertain-snapshot');await dialog.getByRole('button',{name:'Create snapshot',exact:true}).click();
+  await dialog.getByRole('button',{name:'Retry submission',exact:true}).waitFor();assert.equal(await name.isDisabled(),true);
+  await dialog.getByRole('button',{name:'Retry submission',exact:true}).click();await name.waitFor({state:'detached'});
   assert.equal(submissions[3].requestId,submissions[2].requestId,'network retry preserves the original request');
-  assert.ok(lists>=2);await modal.getByRole('button',{name:'Close',exact:true}).click();
+  assert.ok(lists>=2);
 }

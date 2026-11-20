@@ -1,21 +1,28 @@
 import { useCallback, useEffect, useState, type MouseEvent } from 'react';
 
-type View = 'machines' | 'history' | 'telegram';
-interface PanelRoute { view: View; selected: string }
+type View = 'machines' | 'history' | 'telegram' | 'snapshots';
+interface PanelRoute { view: View; selected: string; machine?: string }
 
 function readRoute(): PanelRoute {
   const url = new URL(window.location.href);
   if (url.pathname === '/history' || url.pathname === '/telegram') {
     return { view: url.pathname.slice(1) as View, selected: url.searchParams.get('account') || 'all' };
   }
+  if (url.pathname === '/snapshots') {
+    return { view: 'snapshots', selected: url.searchParams.get('account') || 'all', machine: url.searchParams.get('machine') || undefined };
+  }
   const account = url.pathname.match(/^\/accounts\/([^/]+)\/?$/);
   try { return { view: 'machines', selected: account ? decodeURIComponent(account[1]) : 'all' }; }
   catch { return { view: 'machines', selected: 'all' }; }
 }
 
-export function panelPath({ view, selected }: PanelRoute) {
+export function panelPath({ view, selected, machine }: PanelRoute) {
   if (view === 'machines') return selected === 'all' ? '/machines' : '/accounts/' + encodeURIComponent(selected);
-  return '/' + view + (selected === 'all' ? '' : '?' + new URLSearchParams({ account: selected }));
+  const params = new URLSearchParams();
+  if (selected !== 'all') params.set('account', selected);
+  if (view === 'snapshots' && machine) params.set('machine', machine);
+  const query = params.toString();
+  return '/' + view + (query ? '?' + query : '');
 }
 
 export function usePanelRoute() {
