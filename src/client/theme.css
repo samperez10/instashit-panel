@@ -114,8 +114,7 @@ body{
   margin:0;
   min-height:100dvh;
   background:
-    radial-gradient(1100px 620px at 8% -12%,color-mix(in srgb,var(--lime) 7%,transparent),transparent 62%),
-    radial-gradient(900px 500px at 96% 0%,color-mix(in srgb,var(--grape) 8%,transparent),transparent 60%),
+    radial-gradient(1100px 620px at 8% -12%,color-mix(in srgb,var(--lime) 6%,transparent),transparent 62%),
     var(--bg);
   color:var(--fg);
   font-family:var(--font-text);
@@ -360,7 +359,7 @@ html.theme-switching *,html.theme-switching *::before,html.theme-switching *::af
 .toast-error>svg{color:var(--danger)}
 
 /* ------------------------------------------------------------------ auth --- */
-.auth-screen{background:radial-gradient(900px 520px at 50% -8%,color-mix(in srgb,var(--grape) 16%,transparent),transparent 64%),radial-gradient(700px 420px at 86% 4%,color-mix(in srgb,#ffb454 10%,transparent),transparent 62%),var(--bg);color:var(--fg)}
+.auth-screen{background:radial-gradient(900px 520px at 50% -8%,color-mix(in srgb,var(--lime) 9%,transparent),transparent 64%),var(--bg);color:var(--fg)}
 .auth-brand small{color:var(--faint);font-family:var(--font-data)}
 .auth-card{background:var(--surface);border:1px solid var(--line);border-radius:22px;box-shadow:var(--shadow)}
 .auth-emblem{background:var(--lime-soft);border-color:color-mix(in srgb,var(--lime) 26%,transparent);color:var(--lime-text);border-radius:14px}
