@@ -111,6 +111,22 @@ If the build reports `ENOENT: Could not read package.json`, check whether the re
 
 If the form shows a binding name such as `my-bindings`, that is the **binding name** field, not a database selection; replace it with `DB`. If you started from **D1 → your database → Bindings**, the database is already fixed by the page you are on, so only the Worker and the binding name need to be chosen. If you started from the Worker and the database dropdown is empty, confirm that the D1 database is in the same Cloudflare account (check the account selector), allow a minute for a newly created database to appear, and refresh. A Pages project uses Pages → Settings → Functions → D1 database bindings instead; this project is a Worker.
 
+### Deploying from the CLI without losing the D1 binding
+
+`wrangler deploy` sends the local configuration and can remove a dashboard-created D1 binding. If Wrangler shows `d1_databases` with a minus sign and asks to continue, **answer no**. Declare the binding in `wrangler.jsonc` instead:
+
+```jsonc
+"d1_databases": [
+  {
+    "binding": "DB",
+    "database_name": "your-database-name",
+    "database_id": "your-database-id"
+  }
+]
+```
+
+Use the database name shown in the D1 dashboard; the ID is what binds it. Deploy again after saving. Workers Builds and dashboard deploys keep the existing binding without this block, but adding it makes CLI deploys stable.
+
 `DB` is a **D1 resource binding**, not an ordinary text environment variable and not the database's own name. The Cloudflare **Create database** form only asks for the database name, which can be anything (for example `instabox-panel-db`, and it may reject very short names such as `DB`). The value **`DB`** is required later in the Worker's **Bindings → D1 database → Variable name** field; select the database you created there. A normal deployment does not require editing `wrangler.d1.jsonc`; that file exists only for the optional manual migration commands.
 
 The main configuration uses the Workers upload metadata `keep_bindings: ["d1", "secret_text", "secret_key"]` to preserve D1 bindings set in the dashboard and the secret bindings protected by Wrangler's defaults. Later deployments will not delete them because the local configuration appears empty; the field is passed through Wrangler's `unsafe.metadata`. This is an experimental Wrangler setting, so rerun `npm run worker:check` and inspect the output after upgrading Wrangler.
