@@ -1,0 +1,39 @@
+import { useState, type FormEvent } from 'react';
+import { Box, Check, LoaderCircle, LockKeyhole, LogIn, ShieldCheck } from 'lucide-react';
+import { api, ApiError, isDemo } from './api';
+import type { Session } from '../shared/types';
+
+export default function AuthScreen({ status, onAuthenticated, refresh }: { status: Session; onAuthenticated: (session: Session) => void; refresh: () => Promise<void> }) {
+  const [username, setUsername] = useState(''), [password, setPassword] = useState(''), [confirmation, setConfirmation] = useState('');
+  const [busy, setBusy] = useState(false), [error, setError] = useState('');
+  const setup = status.setupRequired;
+  async function submit(event: FormEvent) {
+    event.preventDefault(); setError('');
+    if (setup && password !== confirmation) { setError('The two passwords do not match.'); return; }
+    setBusy(true);
+    try {
+      const session = await api<Session>(setup ? '/api/auth/setup' : '/api/auth/login', { method: 'POST', body: { username, password } });
+      setPassword(''); setConfirmation(''); onAuthenticated(session);
+    } catch (error) {
+      setError(error instanceof Error ? error.message : 'Could not sign in. Try again.');
+      if (error instanceof ApiError && ['already_initialized', 'setup_required'].includes(error.code)) await refresh();
+    } finally { setBusy(false); }
+  }
+  return <main className="auth-screen">
+    <div className="auth-brand"><span className="brand-mark"><Box size={24}/></span><span>instabox<small>PANEL</small></span></div>
+    <section className="auth-card" aria-labelledby="auth-title">
+      <span className="auth-emblem">{setup ? <ShieldCheck size={25}/> : <LockKeyhole size={25}/>}</span>
+      <div className="eyebrow">YOUR PRIVATE WORKSPACE</div><h1 id="auth-title">{setup ? 'Set up the administrator' : 'Sign in to your console'}</h1>
+      <p className="auth-description">{setup ? 'First run: create your own account and password to manage every machine.' : 'Sign in with the administrator account to continue.'}</p>
+      {isDemo && <div className="notice"><span>Demo mode: the login and machine data live only in this page’s memory. Use a sample password.</span></div>}
+      <form className="account-form auth-form" onSubmit={submit}>
+        <label>Administrator name<input autoFocus required minLength={3} maxLength={64} autoComplete="username" autoCapitalize="none" spellCheck={false} value={username} disabled={busy} onChange={event=>setUsername(event.target.value)} placeholder="For example: admin"/></label>
+        <label>Password<input type="password" required minLength={setup ? 12 : 1} maxLength={128} autoComplete={setup ? 'new-password' : 'current-password'} value={password} disabled={busy} onChange={event=>setPassword(event.target.value)} placeholder={setup ? 'At least 12 characters' : 'Administrator password'}/></label>
+        {setup && <><label>Confirm password<input type="password" required minLength={12} maxLength={128} autoComplete="new-password" value={confirmation} disabled={busy} onChange={event=>setConfirmation(event.target.value)} placeholder="Enter the password again"/></label><p className="field-help">The setup page closes after the first account is created. Save the password in a password manager.</p></>}
+        {error && <div className="notice error" role="alert">{error}</div>}
+        <button className="button primary auth-submit" disabled={busy}>{busy ? <LoaderCircle size={17} className="spin"/> : setup ? <Check size={17}/> : <LogIn size={17}/>} {busy ? 'Verifying…' : setup ? 'Create administrator and continue' : 'Sign in'}</button>
+      </form>
+    </section>
+    <p className="auth-caption"><ShieldCheck size={14}/>One console for every InstaBox account</p>
+  </main>;
+}
