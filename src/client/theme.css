@@ -772,8 +772,9 @@ select option{background:var(--surface);color:var(--fg)}
     content:"";position:absolute;top:8px;left:50%;transform:translateX(-50%);
     width:38px;height:4px;border-radius:999px;background:var(--line-strong);
   }
-  .modal-heading h2{font-size:18px}
-  .modal-heading .icon-button{position:absolute;top:14px;right:12px}
+  .modal-heading{gap:12px}
+  .modal-heading h2{flex:1;min-width:0;font-size:18px;padding-right:0}
+  .modal-heading .icon-button{position:static;flex-shrink:0}
   .modal>:not(.modal-heading){margin-inline:18px}
   .modal .dialog-footer{
     position:sticky;bottom:0;z-index:2;display:flex;gap:8px;
@@ -800,5 +801,5 @@ select option{background:var(--surface);color:var(--fg)}
 .state-meta{display:flex;flex-direction:column;align-items:flex-start;gap:3px;margin-top:6px}
 .run-left{font-family:var(--font-data);font-size:9px;color:var(--faint);line-height:1.4}
 .run-left.warn{color:var(--gold-text)}
-.modal-heading h2{min-width:0;overflow-wrap:anywhere;padding-right:48px}
+.modal-heading h2{min-width:0;overflow-wrap:anywhere}
 .modal>:not(.modal-heading):last-child{margin-bottom:16px}
