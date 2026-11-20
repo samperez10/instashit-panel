@@ -2,9 +2,13 @@ import assert from 'node:assert/strict';
 import path from 'node:path';
 import { spawn } from 'node:child_process';
 import { WebSocketServer } from 'ws';
+const openMachineAction = async (page, name, label) => {
+  await page.getByRole('button', { name: 'View details for ' + name, exact: true }).click();
+  await page.getByRole('dialog').getByRole('button', { name: label, exact: true }).click();
+};
 
 export async function checkResourceViews(page,output) {
-  await page.getByRole('button',{name:'Open remote desktop for development',exact:true}).click();
+  await openMachineAction(page, 'development', 'Desktop');
   const desktop=page.getByRole('dialog',{name:'development · Remote desktop',exact:true});
   const input=desktop.getByRole('textbox',{name:'Demo desktop input'});await input.waitFor();assert.equal(await input.isDisabled(),true);
   await desktop.getByRole('button',{name:'Take control',exact:true}).click();await input.fill('remote desktop input check');
@@ -17,7 +21,7 @@ export async function checkResourceViews(page,output) {
   await desktop.getByRole('button',{name:'Restore remote desktop',exact:true}).click();await page.screenshot({path:path.join(output,'desktop-controls.png')});
   await desktop.getByRole('button',{name:'Close remote desktop',exact:true}).click();await desktop.waitFor({state:'detached'});
 
-  await page.getByRole('button',{name:'View snapshots for development',exact:true}).click();
+  await openMachineAction(page, 'development', 'Snapshots');
   await page.locator('.snapshot-page').waitFor();
   await page.getByRole('button',{name:'New snapshot',exact:true}).click();
   const create=page.getByRole('dialog',{name:'New snapshot',exact:true});
@@ -33,13 +37,13 @@ export async function checkResourceViews(page,output) {
   await remove.getByLabel('Type the snapshot name to confirm',{exact:true}).fill('wrong');assert.equal(await confirm.isDisabled(),true);
   await remove.getByLabel('Type the snapshot name to confirm',{exact:true}).fill('browser-snapshot');await confirm.click();await card.waitFor({state:'detached'});
   await page.locator('.sidebar').getByRole('link',{name:'All machines'}).click();
-  await page.getByRole('button',{name:'View snapshots for browser-agent',exact:true}).click();
+  await openMachineAction(page, 'browser-agent', 'Snapshots');
   await page.locator('.snapshot-page').waitFor();
   await page.getByRole('button',{name:'New snapshot',exact:true}).click();
   const paused=page.getByRole('dialog',{name:'New snapshot',exact:true});assert.equal(await paused.getByRole('button',{name:'Create snapshot',exact:true}).isDisabled(),true);await paused.getByText('The machine must be running or fully stopped.',{exact:true}).waitFor();await paused.getByRole('button',{name:'Cancel',exact:true}).click();
   await page.locator('.sidebar').getByRole('link',{name:'Snapshots'}).click();await page.getByText('initial-backup',{exact:true}).waitFor();
   await page.locator('.sidebar').getByRole('link',{name:'All machines'}).click();
-  const viewport=page.viewportSize();await page.setViewportSize({width:390,height:844});await page.getByRole('button',{name:'Open remote desktop for development',exact:true}).click();await desktop.getByRole('textbox',{name:'Demo desktop input'}).waitFor();assert.ok((await desktop.boundingBox()).width<=390);await page.screenshot({path:path.join(output,'desktop-mobile.png')});await desktop.getByRole('button',{name:'Close remote desktop',exact:true}).click();await page.setViewportSize(viewport);
+  const viewport=page.viewportSize();await page.setViewportSize({width:390,height:844});await openMachineAction(page, 'development', 'Desktop');await desktop.getByRole('textbox',{name:'Demo desktop input'}).waitFor();assert.ok((await desktop.boundingBox()).width<=390);await page.screenshot({path:path.join(output,'desktop-mobile.png')});await desktop.getByRole('button',{name:'Close remote desktop',exact:true}).click();await page.setViewportSize(viewport);
 }
 
 export async function checkDesktopProtocol(browser,root,output) {
@@ -99,7 +103,7 @@ export async function checkDesktopProtocol(browser,root,output) {
         }
       });
     });
-    await page.goto(base);await page.getByRole('button',{name:'Open remote desktop for vnc-test',exact:true}).click();
+    await page.goto(base);await openMachineAction(page, 'vnc-test', 'Desktop');
     const pane=page.getByRole('dialog',{name:'vnc-test · Remote desktop',exact:true}),canvas=pane.locator('canvas');await canvas.waitFor();
     await page.waitForFunction(()=>{const canvas=document.querySelector('.desktop-screen canvas');return canvas?.width===80&&canvas.height===50&&canvas.getContext('2d').getImageData(0,0,1,1).data[0]===48;});
     assert.deepEqual(await canvas.evaluate(c=>Array.from(c.getContext('2d').getImageData(0,0,1,1).data)),[48,144,96,255],'RFB framebuffer pixels');
@@ -180,7 +184,7 @@ async function checkSnapshotFailureRecovery(page) {
     return route.fulfill({status:202,json:{request:{state:'pending'}}});
   });
   await page.route('**/api/accounts/vnc-account/snapshots',route=>{lists++;return route.fulfill({json:{snapshots:[],requests:[]}});});
-  await page.getByRole('button',{name:'View snapshots for vnc-test',exact:true}).click();
+  await openMachineAction(page, 'vnc-test', 'Snapshots');
   await page.locator('.snapshot-page').getByText('No snapshots yet',{exact:true}).waitFor();
   await page.getByRole('button',{name:'New snapshot',exact:true}).click();
   const dialog=page.getByRole('dialog',{name:'New snapshot',exact:true});

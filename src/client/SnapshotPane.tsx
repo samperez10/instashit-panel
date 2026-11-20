@@ -142,7 +142,7 @@ export default function SnapshotLibrary({ accounts, rows, initialAccount, initia
 
   return <div className="snapshot-page">
     <div className="page-heading">
-      <div><h1>Snapshot library</h1><p>Saved versions of your machines. Create one before a risky change; delete old ones to free space.</p></div>
+      <div><h1>Snapshots</h1><p>Saved versions of your machines. Create one before a risky change; delete old ones to free space.</p></div>
       <div className="page-actions">
         <button className="button" disabled={loading} onClick={() => setRevision(value => value + 1)}><RefreshCw size={15} className={loading ? 'spin' : ''}/>Refresh</button>
         <button className="button primary" disabled={createDisabled} title={createDisabled ? 'Connect an enabled account with a machine first.' : undefined} onClick={() => { setError(''); setCreateOpen(true); }}><Plus size={16}/>New snapshot</button>

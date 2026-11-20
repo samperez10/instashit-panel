@@ -4,9 +4,9 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content" />
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
-    <link rel="preload" href="/fonts/Geist-Variable.woff2" as="font" type="font/woff2" crossorigin />
-    <link rel="preload" href="/fonts/GeistMono-Variable.woff2" as="font" type="font/woff2" crossorigin />
-    <meta name="theme-color" content="#110e0a" />
+    <link rel="preload" href="/fonts/Inter-Variable.woff2" as="font" type="font/woff2" crossorigin />
+    <link rel="preload" href="/fonts/GeistMono-Instabox.woff2" as="font" type="font/woff2" crossorigin />
+    <meta name="theme-color" content="#111111" />
     <meta name="description" content="One private console for every machine." />
     <script>
       // Paint the saved theme before the first frame. Dark is the default.
@@ -19,7 +19,7 @@
             : saved;
           document.documentElement.dataset.theme = mode;
           document.documentElement.dataset.themeChoice = saved;
-          document.querySelector('meta[name="theme-color"]').setAttribute('content', mode === 'dark' ? '#110e0a' : '#f1ece0');
+          document.querySelector('meta[name="theme-color"]').setAttribute('content', mode === 'dark' ? '#111111' : '#f7f7f7');
         } catch (e) {
           document.documentElement.dataset.theme = 'dark';
         }

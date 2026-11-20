@@ -1,9 +1,13 @@
 import assert from 'node:assert/strict';
 import path from 'node:path';
 import { spawn } from 'node:child_process';
+const openMachineAction = async (page, name, label) => {
+  await page.getByRole('button', { name: 'View details for ' + name, exact: true }).click();
+  await page.getByRole('dialog').getByRole('button', { name: label, exact: true }).click();
+};
 
 export async function checkPortViews(page, output) {
-  await page.getByRole('button', { name: 'View port forwarding for development', exact: true }).click();
+  await openMachineAction(page, 'development', 'Ports');
   const modal = page.getByRole('dialog', { name: 'development · Port forwarding', exact: true });
   await modal.getByText('No public ports yet', { exact: true }).waitFor();
   await modal.getByRole('button', { name: 'Publish port', exact: true }).click();
@@ -41,7 +45,7 @@ export async function checkPortViews(page, output) {
   await page.getByRole('dialog').getByRole('button', { name: 'Ports', exact: true }).click();
   await modal.getByText('No public ports yet', { exact: true }).waitFor();
   await modal.getByRole('button', { name: 'Close', exact: true }).click();
-  await page.getByRole('button', { name: 'View port forwarding for browser-agent', exact: true }).click();
+  await openMachineAction(page, 'browser-agent', 'Ports');
   const paused = page.getByRole('dialog', { name: 'browser-agent · Port forwarding', exact: true });
   await paused.getByText('No public ports yet', { exact: true }).waitFor();
   assert.equal(await paused.getByRole('button', { name: 'Publish port', exact: true }).isDisabled(), false);
@@ -87,7 +91,7 @@ export async function checkPortFailures(browser, root, output) {
       if (loseWrite) { loseWrite = false; return route.abort('failed'); }
       return send({ ok: true });
     });
-    await page.goto(base); await page.getByRole('button', { name: 'View port forwarding for ports-test', exact: true }).click();
+    await page.goto(base); await openMachineAction(page, 'ports-test', 'Ports');
     const modal = page.getByRole('dialog', { name: 'ports-test · Port forwarding', exact: true });
     const button = name => modal.getByRole('button', { name, exact: true });
     const accountSelect = modal.getByLabel('Port account', { exact: true });

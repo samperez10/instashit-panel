@@ -4,7 +4,7 @@ export type ThemeChoice = 'dark' | 'light' | 'system';
 export type ResolvedTheme = 'dark' | 'light';
 
 const STORAGE_KEY = 'instabox-theme';
-const themeColor = { dark: '#110e0a', light: '#f1ece0' } as const;
+const themeColor = { dark: '#111111', light: '#f7f7f7' } as const;
 
 export function readTheme(): ThemeChoice {
   try {

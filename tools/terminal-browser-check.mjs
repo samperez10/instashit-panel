@@ -1,6 +1,10 @@
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import path from 'node:path';
+const openMachineAction = async (page, name, label) => {
+  await page.getByRole('button', { name: 'View details for ' + name, exact: true }).click();
+  await page.getByRole('dialog').getByRole('button', { name: label, exact: true }).click();
+};
 
 export async function checkTerminalConnections(browser, root, output) {
   const base='http://127.0.0.1:4178';
@@ -28,7 +32,7 @@ export async function checkTerminalConnections(browser, root, output) {
       socket.send(Buffer.from('connected session '+sockets.length+'\r\n'));
     });
     await page.goto(base+'/machines');
-    const open=()=>page.getByRole('button',{name:'Open terminal for connection-check',exact:true}).click();
+    const open=()=>openMachineAction(page,'connection-check','Terminal');
     const terminal=page.getByRole('dialog',{name:'connection-check',exact:true});
     const restore=()=>page.getByRole('button',{name:'Restore terminal for connection-check',exact:true}).click();
     const minimize=()=>terminal.getByRole('button',{name:'Minimize terminal window',exact:true}).click();

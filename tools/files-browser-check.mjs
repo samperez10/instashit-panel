@@ -4,9 +4,13 @@ import { readFile } from 'node:fs/promises';
 import { createHash } from 'node:crypto';
 import { spawn } from 'node:child_process';
 import { createServer } from 'node:http';
+const openMachineAction = async (page, name, label) => {
+  await page.getByRole('button', { name: 'View details for ' + name, exact: true }).click();
+  await page.getByRole('dialog').getByRole('button', { name: label, exact: true }).click();
+};
 
 export async function checkFileViews(page, output) {
-  await page.getByRole('button', { name: 'Manage files on development', exact: true }).click();
+  await openMachineAction(page, 'development', 'Files');
   const modal = page.getByRole('dialog', { name: 'development · Files', exact: true });
   const button = name => modal.getByRole('button', { name, exact: true });
   const go = async value => { await modal.getByLabel('File path', { exact: true }).fill(value); await button('Go').click(); await page.waitForFunction(() => !document.querySelector('.file-loading')); };
@@ -99,7 +103,7 @@ export async function checkFileFailures(browser, root, output) {
       }
       return send({ error: { code: 'not_found', message: 'Unknown method' } }, 404);
     });
-    await page.goto(base); await page.getByRole('button', { name: 'Manage files on files-test', exact: true }).click();
+    await page.goto(base); await openMachineAction(page, 'files-test', 'Files');
     const modal = page.getByRole('dialog', { name: 'files-test · Files', exact: true });
     const button = name => modal.getByRole('button', { name, exact: true });
     await modal.getByLabel('File account', { exact: true }).selectOption('a');

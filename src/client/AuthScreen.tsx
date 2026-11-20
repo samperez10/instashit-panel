@@ -1,5 +1,5 @@
 import { useState, type FormEvent } from 'react';
-import { Box, Check, LoaderCircle, LockKeyhole, LogIn, Monitor, Moon, ShieldCheck, Sun } from 'lucide-react';
+import { Check, Layers3, LoaderCircle, LockKeyhole, LogIn, Monitor, Moon, ShieldCheck, Sun } from 'lucide-react';
 import { api, ApiError, isDemo } from './api';
 import type { Session } from '../shared/types';
 import { useTheme } from './theme';
@@ -25,7 +25,7 @@ export default function AuthScreen({ status, onAuthenticated, refresh }: { statu
   }
   return <main className="auth-screen">
     <button className="icon-button theme-toggle auth-theme" aria-label={themeAction} title={themeAction} onClick={cycleTheme}><ThemeIcon size={16}/></button>
-    <div className="auth-brand"><span className="brand-mark"><Box size={24}/></span><span>instashit<small>PANEL</small></span></div>
+    <div className="auth-brand"><span className="brand-mark"><Layers3 size={18}/></span><span>InstaShit<small>PANEL</small></span></div>
     <section className="auth-card" aria-labelledby="auth-title">
       <span className="auth-emblem">{setup ? <ShieldCheck size={25}/> : <LockKeyhole size={25}/>}</span>
       <div className="eyebrow">Private workspace</div><h1 id="auth-title">{setup ? 'Set up the administrator' : 'Sign in to your console'}</h1>

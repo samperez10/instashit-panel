@@ -8,6 +8,10 @@ import { checkResourceViews, checkDesktopProtocol } from './resources-browser-ch
 import { checkPortViews, checkPortFailures } from './ports-browser-check.mjs';
 import { checkFileViews, checkFileFailures } from './files-browser-check.mjs';
 import { checkMultipartUploads } from './multipart-browser-check.mjs';
+const openMachineAction = async (page, name, label) => {
+  await page.getByRole('button', { name: 'View details for ' + name, exact: true }).click();
+  await page.getByRole('dialog').getByRole('button', { name: label, exact: true }).click();
+};
 const root=process.cwd(),base='http://127.0.0.1:4177',output=path.join(root,'test-results');
 await mkdir(output,{recursive:true});
 let executablePath;
@@ -57,17 +61,17 @@ try{
   await page.locator('dialog').getByRole('button',{name:'Stop machine…',exact:true}).click();await page.getByText('End every process on this machine?',{exact:true}).waitFor();
   await page.locator('dialog').getByRole('button',{name:'Cancel',exact:true}).click();await page.locator('dialog').getByRole('button',{name:'Close',exact:true}).click();
   step('machine detail and stop confirmation');
-  await page.locator('[data-machine="development"] .account-line [aria-label^="Keepalive for development"]').click();
+  await page.locator('[data-machine="development"] .keepalive-cell [aria-label^="Keepalive for development"]').click();
   assert.equal(await page.getByText(/AUTOMATION_SECRET/).count(),0);
   assert.equal(await page.locator('input[name="keepalive-mode"][value="off"]').isChecked(),true);
   await page.locator('input[name="keepalive-mode"][value="always"]').check();await page.getByRole('button',{name:'Save keepalive',exact:true}).click();
-  await dev.locator('.account-line .keepalive-tag.on').waitFor();assert.equal(await dev.locator('.account-line .keepalive-tag.on').count(),1);
-  await page.locator('[data-machine="development"] .account-line [aria-label^="Keepalive for development"]').click();await page.locator('input[name="keepalive-mode"][value="windows"]').check();
+  await dev.locator('.keepalive-cell .keepalive-tag.on').waitFor();assert.equal(await dev.locator('.keepalive-cell .keepalive-tag.on').count(),1);
+  await page.locator('[data-machine="development"] .keepalive-cell [aria-label^="Keepalive for development"]').click();await page.locator('input[name="keepalive-mode"][value="windows"]').check();
   for(let index=1;index<5;index++)await page.getByRole('button',{name:/Add window/}).click();
   assert.equal(await page.getByRole('button',{name:/Add window/}).isDisabled(),true);
   const ranges=[['22:00','06:00'],['08:00','09:00'],['10:00','11:00'],['12:00','13:00'],['14:00','15:00']];
   for(const [index,range] of ranges.entries()){await page.getByLabel('Window '+(index+1)+' start',{exact:true}).fill(range[0]);await page.getByLabel('Window '+(index+1)+' end',{exact:true}).fill(range[1]);}
-  await page.getByRole('button',{name:'Save keepalive',exact:true}).click();await page.locator('[data-machine="development"] .account-line [aria-label^="Keepalive for development"]').click();
+  await page.getByRole('button',{name:'Save keepalive',exact:true}).click();await page.locator('[data-machine="development"] .keepalive-cell [aria-label^="Keepalive for development"]').click();
   assert.equal(await page.locator('.keepalive-window').count(),5);assert.equal(await page.getByLabel('Window 1 start',{exact:true}).inputValue(),'22:00');
   await page.locator('input[name="keepalive-mode"][value="off"]').check();await page.getByRole('button',{name:'Save keepalive',exact:true}).click();
   step('keepalive defaults off, persists all-day and five daily windows, and can be disabled');
@@ -79,7 +83,7 @@ try{
   await page.getByRole('checkbox',{name:/Alert me when a machine goes offline/}).check();await page.getByRole('button',{name:'Save bot settings',exact:true}).click();
   await page.getByRole('button',{name:'Disconnect',exact:true}).click();await page.getByRole('button',{name:'Disconnect bot',exact:true}).click();await page.getByRole('button',{name:'Connect bot',exact:true}).waitFor();
   await page.locator('dialog').getByRole('button',{name:'Close',exact:true}).click();step('Telegram binding, default-off notifications, settings, and disconnect');
-  await page.getByRole('button',{name:'Open terminal for development',exact:true}).click();await page.locator('.terminal-dialog').waitFor();
+  await openMachineAction(page, 'development', 'Terminal');await page.locator('.terminal-dialog').waitFor();
   const terminal=page.locator('.xterm-helper-textarea');await terminal.waitFor();await terminal.focus();await terminal.pressSequentially('ls');await terminal.press('Enter');
   await page.waitForFunction(()=>document.querySelector('.xterm-rows')?.textContent?.includes('README.md'));
   await terminal.press('Escape');assert.equal(await page.locator('.terminal-dialog').isVisible(),true);
@@ -87,7 +91,7 @@ try{
   await page.screenshot({path:path.join(output,'terminal-desktop.png')});
   await page.getByRole('button',{name:'Reconnect terminal',exact:true}).click();await page.waitForFunction(()=>document.querySelector('.xterm-rows')?.textContent?.includes('InstaBox Panel'));
   await page.getByRole('button',{name:'Close terminal',exact:true}).click();step('terminal ANSI output, keyboard input, Esc, and reconnect');
-  await page.getByRole('button',{name:'Open terminal for development',exact:true}).click();await page.getByRole('button',{name:'Open terminal for personal-workspace',exact:true}).click();
+  await openMachineAction(page, 'development', 'Terminal');await openMachineAction(page, 'personal-workspace', 'Terminal');
   const firstWindow=page.getByRole('dialog',{name:'development',exact:true}),secondWindow=page.getByRole('dialog',{name:'personal-workspace',exact:true});
   await secondWindow.locator('.xterm-helper-textarea').waitFor();assert.equal(await page.locator('.floating-terminal').count(),2);
   await secondWindow.getByRole('button',{name:'Maximize terminal window',exact:true}).click();assert.equal(Math.round((await secondWindow.boundingBox()).width),1440);
@@ -109,7 +113,7 @@ try{
   }
   const secondInput=secondWindow.locator('.xterm-helper-textarea');await secondInput.focus();await secondInput.pressSequentially('pwd');await secondInput.press('Enter');
   await secondWindow.getByText('/data/home/workspace',{exact:false}).first().waitFor();
-  await page.getByRole('button',{name:'Open terminal for development',exact:true}).click();assert.equal(await page.locator('.floating-terminal').count(),2);
+  await openMachineAction(page, 'development', 'Terminal');assert.equal(await page.locator('.floating-terminal').count(),2);
   await firstWindow.getByRole('button',{name:'Close terminal',exact:true}).click();assert.equal(await secondWindow.isVisible(),true);
   await page.getByRole('textbox',{name:'Search machines'}).click();await page.getByRole('textbox',{name:'Search machines'}).fill('development');assert.equal(await page.locator('.machines tbody tr').count(),1);
   await page.getByRole('textbox',{name:'Search machines'}).fill('');
@@ -153,7 +157,7 @@ try{
   await page.locator('.topbar .theme-toggle').click();
   await page.locator('.topbar .theme-toggle').click();assert.equal(await page.evaluate(()=>document.documentElement.dataset.theme),'dark');
   await page.screenshot({path:path.join(output,'dashboard-mobile.png'),fullPage:true});
-  await page.getByRole('button',{name:'Open terminal for development',exact:true}).click();await page.locator('.xterm-helper-textarea').waitFor();assert.ok(await page.evaluate(()=>document.querySelector('.terminal-dialog').getBoundingClientRect().width<=innerWidth));
+  await openMachineAction(page, 'development', 'Terminal');await page.locator('.xterm-helper-textarea').waitFor();assert.ok(await page.evaluate(()=>document.querySelector('.terminal-dialog').getBoundingClientRect().width<=innerWidth));
   await page.screenshot({path:path.join(output,'terminal-mobile.png')});step('mobile selection, dashboard layout, and terminal');
   await page.getByRole('button',{name:'Sign out',exact:true}).filter({visible:true}).click();await page.getByRole('heading',{name:'Sign in to your console',exact:true}).waitFor();assert.equal(await page.locator('.floating-terminal').count(),0);assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));await page.screenshot({path:path.join(output,'login-mobile.png')});step('mobile logout closes terminals and preserves login layout');
   await checkTerminalConnections(browser,root,output);step('WebSocket survives minimization and restore; 60-second timeout, immediate close, and logout disconnect');

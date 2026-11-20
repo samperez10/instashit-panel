@@ -5,6 +5,10 @@ import { createHash } from 'node:crypto';
 import { open, writeFile } from 'node:fs/promises';
 import { createReadStream } from 'node:fs';
 import path from 'node:path';
+const openMachineAction = async (page, name, label) => {
+  await page.getByRole('button', { name: 'View details for ' + name, exact: true }).click();
+  await page.getByRole('dialog').getByRole('button', { name: label, exact: true }).click();
+};
 
 export async function checkMultipartUploads(browser, root, output) {
   const site = 'http://127.0.0.1:4186', stamp = new Date().toISOString(), chunkSize = 16 * 1024 * 1024;
@@ -65,7 +69,7 @@ export async function checkMultipartUploads(browser, root, output) {
     await page.goto(site);
     const modal = page.getByRole('dialog', { name: 'large-files · Files', exact: true });
     const button = name => modal.getByRole('button', { name, exact: true });
-    const select = async () => { await page.getByRole('button', { name: 'Manage files on large-files', exact: true }).click(); await modal.getByText('This folder is empty', { exact: true }).waitFor(); await button('Upload files').click(); await modal.getByLabel('Choose files', { exact: true }).setInputFiles(file); };
+    const select = async () => { await openMachineAction(page, 'large-files', 'Files'); await modal.getByText('This folder is empty', { exact: true }).waitFor(); await button('Upload files').click(); await modal.getByLabel('Choose files', { exact: true }).setInputFiles(file); };
     await select(); await button('Start upload (1)').click(); await modal.getByText('Simulated lost chunk reply', { exact: true }).waitFor();
     assert.deepEqual(transfers.map(t => t.index), [0, 1, 2]); assert.equal(saved.size, 0);
     await page.reload(); await select(); await modal.getByRole('heading', { name: 'Pending uploads', exact: true }).waitFor();
