@@ -1,10 +1,10 @@
-# InstaBox Panel
+# InstaShit Panel
 
 A private multi-account management panel for InstaBox, built on Cloudflare Workers with a real interactive web terminal.
 
-> **English fork.** This repository is the English edition of [InstaBoxPanel](https://github.com/meicuode/InstaBoxPanel), which is released under the MIT license. Product names, commands, environment variables, paths and APIs are unchanged; the documentation and interface text are in English. Deployment is unchanged from the original project: follow the steps below, and links to the upstream repository in this document still point to the original project.
+> Based on [InstaBoxPanel](https://github.com/meicuode/InstaBoxPanel), released under the MIT license. The panel connects to the InstaBox service; “InstaShit” is only this fork's panel name.
 
-What this fork changes:
+What this panel changes:
 
 - Every interface string, API error, Telegram reply and document is in English.
 - Keepalive uses official activity leases and can rotate before the free-plan run cap; the keepalive dialog and machine row show lease state and remaining run time.

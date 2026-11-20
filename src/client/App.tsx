@@ -244,7 +244,7 @@ function Dashboard({session,signedOut}:{session:Session;signedOut:()=>void}){
   if(fatal)return <main className="access-screen"><span className="brand-mark"><Box/></span><h1>Connect to your console</h1><p role="alert">{fatal}</p><button className="button primary" onClick={()=>location.reload()}><RefreshCw size={16}/>Try again</button></main>;
   return <div className="app-shell">
     <aside className="sidebar">
-      <a {...link({view:'machines',selected:'all'})} className="brand"><span className="brand-mark"><Box size={23}/></span><span>instabox<span className="brand-sub">PANEL</span></span></a>
+      <a {...link({view:'machines',selected:'all'})} className="brand"><span className="brand-mark"><Box size={23}/></span><span>instashit<span className="brand-sub">PANEL</span></span></a>
       <div className="workspace-label"><span className="workspace-avatar">{session.username[0]?.toUpperCase()||'I'}</span><div><strong>Private workspace</strong><small>Your own console</small></div><ShieldCheck size={17}/></div>
       <div className="sidebar-caption">Workspace</div>
       <a {...link({view:'machines',selected:'all'})} className={'nav-item '+(selected==='all'&&route.view==='machines'?'selected':'')} aria-current={selected==='all'&&route.view==='machines'?'page':undefined}><Layers3 size={18}/><span>All machines</span><span className="nav-count">{total}</span></a>
@@ -281,7 +281,7 @@ function Dashboard({session,signedOut}:{session:Session;signedOut:()=>void}){
       </section>
       <div className="bottom-note"><Pause size={15}/><span>Machines with keepalive on renew their lease automatically inside the time window. Terminal activity also counts as machine activity.</span></div>
       </>}
-    </div><footer className="site-footer"><span>© {new Date().getFullYear()} <a href="https://github.com/meicuode/InstaBoxPanel" target="_blank" rel="noopener noreferrer">InstaBoxPanel</a> · English fork</span><span aria-hidden="true">·</span><a href="https://instabox.sh" target="_blank" rel="noopener noreferrer">InstaBox</a></footer></main>
+    </div><footer className="site-footer"><span>© {new Date().getFullYear()} InstaShit Panel</span></footer></main>
     <nav className="mobile-dock" aria-label="Primary">
       <a {...link({view:'machines',selected:'all'})} className={selected==='all'&&route.view==='machines'?'active':''} aria-current={selected==='all'&&route.view==='machines'?'page':undefined}><Layers3 size={18}/><span>Machines</span></a>
       <a {...link({view:'snapshots',selected})} className={snapshotsOpen?'active':''} aria-current={snapshotsOpen?'page':undefined}><Archive size={18}/><span>Snapshots</span></a>

@@ -1,6 +1,6 @@
 # One-step code-server deployment
 
-The [installer](../tools/install-code-server.sh) works on its own; you do not need to deploy InstaBox Panel or install this project's npm dependencies.
+The [installer](../tools/install-code-server.sh) works on its own; you do not need to deploy InstaShit Panel or install this project's npm dependencies.
 
 It targets **Debian / Ubuntu with systemd** and includes checksums for the official amd64 and arm64 packages. A fresh install uses the verified **code-server 4.143.1 / Code 1.143.1** by default; when code-server is already installed, the current version is kept by default.
 

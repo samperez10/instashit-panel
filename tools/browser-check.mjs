@@ -130,8 +130,7 @@ try{
   await page.getByRole('button',{name:'Manage account Broken test account',exact:true}).click();await page.getByLabel('Replace API key',{exact:true}).fill('ibk_demo_example');await page.getByRole('button',{name:'Save account',exact:true}).click();await page.locator('.account-error').waitFor({state:'detached'});
   await page.getByRole('button',{name:'Manage account Broken test account',exact:true}).click();await page.getByRole('button',{name:'Remove account',exact:true}).click();await page.locator('.delete-confirm').getByRole('button',{name:'Remove account',exact:true}).click();await page.getByRole('button',{name:'Manage account Broken test account',exact:true}).waitFor({state:'detached'});
   assert.equal(await page.locator('.machines tbody tr').count(),5);step('key replacement and account removal');
-  assert.equal(await page.locator('.site-footer a').first().getAttribute('href'),'https://github.com/meicuode/InstaBoxPanel');
-  assert.equal(await page.locator('.site-footer a').last().getAttribute('href'),'https://instabox.sh');
+  assert.ok((await page.locator('.site-footer').innerText()).includes('InstaShit Panel'));
   await page.locator('.account-select').filter({hasText:'Lab'}).click();assert.equal(new URL(page.url()).pathname,'/accounts/demo-lab');
   await page.getByRole('link',{name:/Activity log/}).filter({visible:true}).click();assert.equal(new URL(page.url()).pathname,'/history');assert.equal(new URL(page.url()).searchParams.get('account'),'demo-lab');
   await page.locator('.activity-panel').waitFor();
