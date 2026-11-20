@@ -95,9 +95,13 @@ export async function saveKeepalive(env: KeepaliveEnv, account: AccountRow, mach
         db.prepare("UPDATE insb_keepalive_runtime SET last_kind='off',lease_expires_at='',cooldown_until='',updated_at=? WHERE machine_id=?")
           .bind(new Date().toISOString(), machineId),
       ]);
-      // Best effort: hand the machine back to normal idle pausing.
+      // Best effort: hand the machine back to normal idle pausing. The lease
+      // belongs to the policy's account, which may not be the selected one.
       try {
-        const key = await decryptKey(account.key_ciphertext, account.key_iv, dataKey, account.id);
+        const owner = existing.account_id === account.id ? account : await db.prepare('SELECT * FROM insb_accounts WHERE id=?')
+          .bind(existing.account_id).first<AccountRow>();
+        if (!owner) throw new PanelError(404, 'account_not_found', 'The keepalive account no longer exists.');
+        const key = await decryptKey(owner.key_ciphertext, owner.key_iv, dataKey, owner.id);
         await new Instabox(key, fetcher).releaseLease(machineId, (await keepaliveSettings(db)).leaseName);
         await db.prepare("UPDATE insb_keepalive_runtime SET lease_expires_at='',last_kind='off',updated_at=? WHERE machine_id=?")
           .bind(new Date().toISOString(), machineId).run();
@@ -133,7 +137,10 @@ export async function releaseKeepalive(env: KeepaliveEnv, account: AccountRow, m
   await ensureDatabase(db);
   const policy = await db.prepare('SELECT * FROM insb_keepalive WHERE machine_id=?').bind(machineId).first<PolicyRow>();
   if (!policy) throw new PanelError(404, 'keepalive_not_found', 'This machine has no keepalive setting.');
-  const key = await decryptKey(account.key_ciphertext, account.key_iv, dataKey, account.id);
+  const owner = policy.account_id === account.id ? account : await db.prepare('SELECT * FROM insb_accounts WHERE id=?')
+    .bind(policy.account_id).first<AccountRow>();
+  if (!owner) throw new PanelError(404, 'account_not_found', 'The keepalive account no longer exists.');
+  const key = await decryptKey(owner.key_ciphertext, owner.key_iv, dataKey, owner.id);
   const settings = await keepaliveSettings(db);
   try { await new Instabox(key, fetcher).releaseLease(machineId, settings.leaseName); }
   catch (error) {
