@@ -41,7 +41,7 @@ On Termux the script installs [wrangler-termux](https://github.com/samperez10/wr
 3. Add an InstaBox account. Create the API key under **Profile → API keys** and grant `machines:write`; it includes read access and covers terminals, files and the desktop. Snapshots also need `images:read`, `images:write` and `images:delete`.
 4. Optionally connect Telegram, then enable keepalive on a machine.
 
-The full guide — prompts, the dashboard-only path, D1 binding, first login, daily use and troubleshooting — is in **[Deploy InstaShit Panel](docs/DEPLOY.md)**.
+The full guide — the one-command flow, the dashboard-only path, D1 binding, first login, daily use and troubleshooting — is in **[Deploy InstaShit Panel](docs/DEPLOY.md)**.
 
 ## Features
 
