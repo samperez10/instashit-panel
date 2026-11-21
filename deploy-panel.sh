@@ -32,15 +32,6 @@ say() { printf '%s\n' "$*"; }
 die() { printf 'error: %s\n' "$*" >&2; exit 1; }
 have_tty() { ( : </dev/tty ) 2>/dev/null; }
 
-ask() {
-	ANSWER=${2:-}
-	have_tty || return 0
-	printf '%s [%s]: ' "$1" "$ANSWER" >/dev/tty
-	IFS= read -r reply </dev/tty || reply=
-	[ -n "$reply" ] && ANSWER=$reply
-	return 0
-}
-
 confirm() {
 	ANSWER=${2:-y}
 	have_tty || return 0
@@ -57,7 +48,9 @@ case ${1:-} in
 	-h|--help)
 		say "Usage: sh deploy-panel.sh"
 		say ""
-		say "Prompts for a Worker name and a D1 database, then deploys."
+		say "Creates or reuses a D1 database, builds the panel and deploys."
+		say "Defaults: Worker instashit-panel, D1 instashit-db. Override with the"
+		say "variables below; the only prompt is creating a missing database."
 		say ""
 		say "Environment:"
 		say "  PANEL_NAME            Worker name (default: instashit-panel)"
@@ -213,8 +206,6 @@ if [ -n "$DB_ID_TMP" ]; then
 	DB_ID=$DB_ID_TMP
 	say "D1 database  ${DB_ID} (from PANEL_D1_ID)"
 else
-	ask "D1 database name" "$DB_NAME"
-	DB_NAME=$ANSWER
 	say "Looking for D1 database '$DB_NAME'..."
 	DB_ID=$(find_db || true)
 	if [ -z "$DB_ID" ]; then
@@ -241,11 +232,8 @@ else
 fi
 
 # --------------------------------------------------------- worker name ------
-if [ -z "${PANEL_NAME:-}" ] && have_tty; then
-	ask "Worker name" "$NAME"
-	NAME=$ANSWER
-fi
 [ -n "$NAME" ] || die "Worker name cannot be empty."
+say "Worker      $NAME"
 
 # ------------------------------------------------------- deploy config ------
 say ""

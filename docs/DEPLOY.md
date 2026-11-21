@@ -76,13 +76,13 @@ Android-incompatible `workerd` postinstall is skipped. It then builds with
 because Termux has no `/usr/bin/env` for npm's shebang shims. Deploying works;
 `wrangler dev` and the backend test suite do not.
 
-The script asks for:
+The script uses the Worker name `instashit-panel` and the D1 name
+`instashit-db`. It looks for that database first; if it is missing, it asks once
+before creating it. Override either name with `PANEL_NAME` or `PANEL_D1_NAME`
+when you want something else.
 
-1. **Worker name** — press Enter for `instashit-panel`.
-2. **D1 database name** — press Enter for `instashit-db`. If it does not exist, the script offers to create it.
-
-It then logs in to Cloudflare (a browser opens on desktop; Termux prints a
-device code), installs dependencies, builds the panel, writes a throwaway
+It logs in to Cloudflare (a browser opens on desktop; Termux prints a device
+code), installs dependencies, builds the panel, writes a throwaway
 `.wrangler.deploy.json`, deploys the Worker and prints the URL.
 
 ### Non-interactive

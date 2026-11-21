@@ -39,7 +39,9 @@ trap {
 if ($Help) {
   Write-Host 'Usage: .\deploy-panel.ps1'
   Write-Host ''
-  Write-Host 'Prompts for a Worker name and a D1 database, then deploys.'
+  Write-Host 'Creates or reuses a D1 database, builds the panel and deploys.'
+  Write-Host 'Defaults: Worker instashit-panel, D1 instashit-db. Override with the'
+  Write-Host 'options below; the only prompt is creating a missing database.'
   Write-Host ''
   Write-Host 'Options:'
   Write-Host '  -Name <worker>          Worker name (default: instashit-panel)'
@@ -54,12 +56,6 @@ if ($Help) {
 
 function Write-Step($message) { Write-Host $message }
 function Fail($message) { throw $message }
-
-function Read-Default($prompt, $default) {
-  $answer = Read-Host "$prompt [$default]"
-  if ([string]::IsNullOrWhiteSpace($answer)) { return $default }
-  return $answer.Trim()
-}
 
 function Confirm-Default($prompt, $default = 'y') {
   $answer = Read-Host "$prompt [$default]"
@@ -160,7 +156,6 @@ Write-Step ''
 if (-not [string]::IsNullOrWhiteSpace($DatabaseId)) {
   Write-Step "D1 database  $DatabaseId (from -DatabaseId)"
 } else {
-  $DatabaseName = Read-Default 'D1 database name' $DatabaseName
   Write-Step "Looking for D1 database '$DatabaseName'..."
   $DatabaseId = Find-Database
   if ([string]::IsNullOrWhiteSpace($DatabaseId)) {
@@ -184,10 +179,8 @@ if (-not [string]::IsNullOrWhiteSpace($DatabaseId)) {
 }
 
 # --------------------------------------------------------- worker name ------
-if ([string]::IsNullOrWhiteSpace($env:PANEL_NAME)) {
-  $Name = Read-Default 'Worker name' $Name
-}
 if ([string]::IsNullOrWhiteSpace($Name)) { Fail 'Worker name cannot be empty.' }
+Write-Step "Worker      $Name"
 
 # ------------------------------------------------------- deploy config ------
 $Config = '.wrangler.deploy.json'
