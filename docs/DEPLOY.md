@@ -227,6 +227,16 @@ Or simply push to GitHub if Workers Builds is connected. D1 data, accounts and
 settings persist. New columns and tables are created automatically on the first
 request after an update.
 
+Re-running `deploy-panel.sh` is safe: it reuses the Worker and D1 database and
+updates the code in place. It never edits `wrangler.jsonc`; it regenerates the
+ignored `.wrangler.deploy.json` each time.
+
+If your existing Worker is still named `instabox-panel` from an older version,
+run it with `PANEL_NAME=instabox-panel` so you update that Worker instead of
+creating a second one. The default `instashit-panel` creates a new Worker with a
+new URL. After switching, re-save the Telegram settings and delete the old
+Worker.
+
 ## Troubleshooting
 
 | Symptom | Fix |
