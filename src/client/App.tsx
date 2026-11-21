@@ -370,7 +370,7 @@ function Dashboard({session,signedOut}:{session:Session;signedOut:()=>void}){
         <footer className="panel-footer"><span><ShieldCheck size={14}/>State checks never wake a machine or reset its idle timer.</span><span>{refreshing?'Syncing…':errors.length?'Sync error':'Synced'}</span></footer>
       </section>
       </>}
-    </div><footer className="site-footer"><span>© {new Date().getFullYear()} InstaShit Panel</span></footer></main>
+    </div><footer className="site-footer"><span>© {new Date().getFullYear()} InstaShit Panel · Made with ❤️ by xnote12</span></footer></main>
     <nav className="mobile-dock" aria-label="Primary">
       <a {...link({view:'machines',selected:'all'})} className={route.view==='machines'?'active':''} aria-current={route.view==='machines'?'page':undefined}><Layers3 size={18}/><span>Machines</span></a>
       <a {...link({view:'snapshots',selected})} className={snapshotsOpen?'active':''} aria-current={snapshotsOpen?'page':undefined}><Archive size={18}/><span>Snapshots</span></a>
