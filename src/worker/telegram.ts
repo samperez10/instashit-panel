@@ -1,15 +1,18 @@
 import type { TelegramStatus } from '../shared/telegram';
 import { actionLabels, actionSourceLabels, stateLabels, type Machine, type ActionType } from '../shared/types';
+import { maxPublicPorts, publicPortUrl } from '../shared/ports';
 import { automationDataKey, decryptAutomation, encryptAutomation, enableAutomation, isDatabaseCredential, migrateAutomation, type AutomationEnv } from './automation';
 import { decryptKey } from './crypto';
 import { digest, encode } from './password';
-import { database, ensureDatabase } from './schema';
+import { database, ensureDatabase, isMissingPanelTable } from './schema';
 import { PanelError } from './errors';
 import { type AccountRow, type ActionRow } from './db';
 import { Instabox, type Fetcher } from './instabox';
 import { applyOperation, createAction } from './actions';
 import { keepaliveSettings, releaseKeepalive, saveKeepalive } from './keepalive';
 import { runLeftMinutes } from '../shared/keepalive';
+import { fetchMachineMetrics, fetchMachineProcesses } from './monitor';
+import { formatBytes, formatRate } from '../shared/monitor';
 
 interface BotRow {
   id: number; username: string; chat_id: string; token_ciphertext: string; token_iv: string;
@@ -32,14 +35,27 @@ const stateIcon = (state: string) => (({ running: '🟢', suspended: '🟡', sto
 const button = (text: string, command: string): Button => ({ text, command });
 const copyButton = (text: string, value: string): Button => ({ text, copy: value });
 const linkButton = (text: string, url: string): Button => ({ text, url });
-const homeButtons = () => [[button('🗂 Accounts', '/accounts'), button('🔔 Alerts', '/notifications')], [button('📋 Recent activity', '/activity')]];
-const machineButtons = (accountId: string, machineId: string, machineName: string): Button[][] => [
-  [copyButton('📋 Copy machine ID', machineId)],
-  [button('🔄 Refresh', '/status ' + accountId + ' ' + machineId), button('💓 Keepalive', '/keepalive ' + accountId + ' ' + machineId)],
-  [button('‹ Machines', '/machines ' + accountId), button('🗂 Accounts', '/accounts')],
-];
+const homeButtons = () => [[button('Accounts', '/accounts'), button('Activity', '/activity')], [button('Alerts', '/notifications')]];
+const machineButtons = (accountId: string, machineId: string, state?: string, busy = false): Button[][] => {
+  const top: Button[] = [];
+  if (!busy && state === 'running') top.push(button('⏸ Suspend', '/confirm-suspend ' + accountId + ' ' + machineId));
+  else if (!busy && state === 'suspended') top.push(button('▶ Resume', '/resume ' + accountId + ' ' + machineId));
+  else if (!busy && state === 'stopped') top.push(button('▶ Start', '/start-machine ' + accountId + ' ' + machineId));
+  top.push(copyButton('Copy ID', machineId));
+  return [
+    top,
+    [button('Metrics', '/metrics ' + accountId + ' ' + machineId), button('Keepalive', '/keepalive ' + accountId + ' ' + machineId), button('Ports', '/ports ' + accountId + ' ' + machineId)],
+    [button('Refresh', '/status ' + accountId + ' ' + machineId), button('‹ Machines', '/machines ' + accountId), button('Accounts', '/accounts')],
+  ];
+};
 const utc = (value: string) => new Date(value).toISOString().replace('T', ' ').slice(0, 16) + ' UTC';
-const clock = (value: number | null) => value ? new Date(value).toISOString().replace('T', ' ').slice(0, 16) + ' UTC' : '—';
+const shortTime = (value: string) => new Date(value).toISOString().slice(11, 16) + ' UTC';
+const ago = (value: string) => {
+  const s = Math.max(0, Math.floor((Date.now() - Date.parse(value)) / 1000));
+  if (!Number.isFinite(s)) return '';
+  return s < 60 ? 'just now' : s < 3600 ? Math.floor(s / 60) + 'm ago' : s < 86400 ? Math.floor(s / 3600) + 'h ago' : Math.floor(s / 86400) + 'd ago';
+};
+const sizeLabel = (bytes: number) => bytes >= 1024 ** 3 ? (bytes / 1024 ** 3).toFixed(2) + ' GiB' : (bytes / 1024 ** 2).toFixed(1) + ' MiB';
 
 async function keyboard(db: D1Database, bot: BotRow, rows: Button[][]) {
   const statements = [db.prepare('DELETE FROM insb_telegram_buttons WHERE expires_at<? OR webhook_hash<>?').bind(Date.now(), bot.webhook_hash)];
@@ -125,18 +141,21 @@ export async function telegramStatus(env: AutomationEnv, dataKey?: string): Prom
     notifyOffline: Boolean(row?.notify_offline), lastError: row?.last_error || '' };
 }
 const botCommands = [
-  { command: 'start', description: 'Open the machine control panel' },
-  { command: 'accounts', description: 'List connected accounts' },
-  { command: 'machines', description: 'List machines for an account' },
-  { command: 'status', description: 'Show a machine and act on it' },
+  { command: 'start', description: 'Open the control panel' },
+  { command: 'accounts', description: 'Connected accounts' },
+  { command: 'machines', description: 'Machines in an account' },
+  { command: 'status', description: 'Machine details and actions' },
   { command: 'resume', description: 'Resume a suspended machine' },
   { command: 'suspend', description: 'Suspend a running machine' },
-  { command: 'wake', description: 'Wake a paused machine and renew its lease' },
+  { command: 'wake', description: 'Wake and renew lease' },
   { command: 'keepalive', description: 'Keepalive status and controls' },
-  { command: 'release', description: 'Drop the activity lease' },
+  { command: 'metrics', description: 'CPU, memory, traffic and top processes' },
+  { command: 'ports', description: 'Public HTTPS ports for a machine' },
+  { command: 'snapshots', description: 'Saved snapshots for an account' },
+  { command: 'release', description: 'Drop the active lease' },
   { command: 'activity', description: 'Recent operations' },
   { command: 'notifications', description: 'Offline alert settings' },
-  { command: 'help', description: 'How to use this bot' },
+  { command: 'help', description: 'Available commands' },
 ];
 export async function saveTelegram(env: AutomationEnv, value: unknown, origin: string, dataKey: string, fetcher?: Fetcher) {
   await ensureDatabase(database(env));
@@ -167,7 +186,7 @@ export async function saveTelegram(env: AutomationEnv, value: unknown, origin: s
   await enableAutomation(env, dataKey);
   const webhookSecret = encode(crypto.getRandomValues(new Uint8Array(32))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
   const encrypted = await encryptAutomation(env, token, 'telegram:1');
-  await telegram.request('setWebhook', { url: origin + '/api/telegram/webhook', secret_token: webhookSecret, allowed_updates: ['message', 'callback_query'], max_connections: 1 });
+  await telegram.request('setWebhook', { url: origin + '/api/telegram/webhook', secret_token: webhookSecret, allowed_updates: ['message', 'callback_query'], max_connections: 5 });
   // The command menu is a convenience; a failure must not break the binding.
   await telegram.request('setMyCommands', { commands: botCommands, scope: { type: 'chat', chat_id: Number(body.chatId) } }).catch(() => {});
   try {
@@ -208,8 +227,9 @@ async function findAccount(db: D1Database, reference: string) {
 async function submitAction(env: AutomationEnv, account: AccountRow, remote: Instabox, machine: Machine, type: ActionType, requestId: string) {
   let action = await env.DB.prepare('SELECT * FROM insb_actions WHERE id=?').bind(requestId).first<ActionRow>();
   if (!action) {
-    if (machine.state !== (type === 'resume' ? 'suspended' : 'running') || machine.operationId)
-      return 'The machine is ' + stateLabels[machine.state].toLowerCase() + ', so that command does not apply. Start a stopped machine from the panel.';
+    const expected = type === 'resume' ? 'suspended' : type === 'start' ? 'stopped' : 'running';
+    if (machine.state !== expected || machine.operationId)
+      return '<b>' + safeLabel(machine.name) + '</b> is ' + stateLabels[machine.state].toLowerCase() + ' — ' + actionLabels[type].toLowerCase() + ' does not apply.';
     action = (await createAction(env.DB, account.id, machine, type, requestId, 'telegram')).action;
   }
   if (!action || action.account_id !== account.id || action.machine_id !== machine.id || action.type !== type)
@@ -223,11 +243,12 @@ async function submitAction(env: AutomationEnv, account: AccountRow, remote: Ins
     }
     action = (await env.DB.prepare('SELECT * FROM insb_actions WHERE id=?').bind(requestId).first<ActionRow>())!;
   }
-  const description = action.state === 'succeeded' ? 'done' : action.state === 'failed' ? 'failed: ' + action.error_message : action.state === 'unknown' ? 'unconfirmed; retry the original request from the panel activity log' : 'accepted and running';
+  const icon = action.state === 'succeeded' ? '✅' : action.state === 'failed' ? '❌' : action.state === 'unknown' ? '⚠️' : '⏳';
+  const description = action.state === 'succeeded' ? 'done' : action.state === 'failed' ? 'failed: ' + html(label(action.error_message || '')) : action.state === 'unknown' ? 'unconfirmed — retry in panel activity log' : 'accepted and running';
   const keepalive = type === 'suspend' && await env.DB.prepare("SELECT machine_id FROM insb_keepalive WHERE machine_id=? AND mode<>'off'").bind(machine.id).first();
-  return (type === 'resume' ? 'Resume' : 'Suspend') + ' ' + label(machine.name) + ': ' + description + (keepalive ? '\nKeepalive is on for this machine; it may wake again inside the window.' : '');
+  return icon + ' <b>' + actionLabels[type] + ' · ' + safeLabel(machine.name) + '</b>\n' + description + (keepalive ? '\n<i>Keepalive is on — it may wake inside its window.</i>' : '');
 }
-const help = '<b>InstaBox Panel</b>\nYour private machine console.\n\nTap a button to pick an account and a machine, then check state, resume or suspend it.\n\n<b>Commands</b>\n/accounts — connected accounts\n/machines &lt;account&gt; — its machines\n/status &lt;account&gt; &lt;machine&gt; — details\n/resume, /suspend — control a machine\n/wake — wake a paused machine\n/keepalive — lease and rotation\n/release — drop the lease\n/activity — recent operations\n/notifications — offline alerts\n/help — this message';
+const help = '<b>InstaShit Panel</b>\n<i>Private machine console</i>\n\n<blockquote><b>/accounts</b> — accounts &amp; machines\n<b>/status</b> &lt;account&gt; &lt;machine&gt; — details &amp; actions\n<b>/metrics</b> — CPU, RAM, traffic &amp; processes\n<b>/keepalive</b> — lease &amp; rotation\n<b>/ports</b> — public HTTPS ports\n<b>/snapshots</b> — saved snapshots\n<b>/activity</b> — recent operations\n<b>/notifications</b> — offline alerts</blockquote>';
 async function keepaliveRow(db: D1Database, machineId: string) {
   return db.prepare(`SELECT k.machine_id,k.mode,k.last_result,k.last_error,r.lease_expires_at,r.last_kind,r.run_left_minutes,r.cooldown_until
     FROM insb_keepalive k LEFT JOIN insb_keepalive_runtime r ON r.machine_id=k.machine_id WHERE k.machine_id=?`)
@@ -240,111 +261,264 @@ async function command(env: AutomationEnv, bot: BotRow, text: string, requestId:
   if (name === '/activity') {
     const rows = await env.DB.prepare(`SELECT a.*,s.source FROM insb_actions a LEFT JOIN insb_action_sources s ON s.action_id=a.id
       ORDER BY a.created_at DESC LIMIT 6`).all<ActionRow & { source: string }>();
-    const buttons = [[button('‹ Accounts', '/accounts'), button('🔄 Refresh', '/activity')]];
-    return { html: true, text: '<b>📋 Recent activity</b>\n\n' + (rows.results.length ? rows.results.map(row => {
+    const buttons = [[button('Refresh', '/activity'), button('‹ Accounts', '/accounts')]];
+    const items = rows.results.map(row => {
       const icon = row.state === 'succeeded' ? '✅' : row.state === 'failed' ? '❌' : row.state === 'unknown' ? '⚠️' : '⏳';
+      const time = ago(row.created_at);
       return icon + ' <b>' + safeLabel(row.machine_name) + '</b> · ' + actionLabels[row.type as ActionType] +
-        '\n    ' + (setState(row.state)) + ' · ' + actionSourceLabels[(row.source || 'unknown') as keyof typeof actionSourceLabels] +
-        (row.error_message ? '\n    <i>' + html(label(row.error_message)) + '</i>' : '');
-    }).join('\n\n') : 'No activity yet.') , buttons };
+        '\n<i>' + setState(row.state) + ' · ' + actionSourceLabels[(row.source || 'unknown') as keyof typeof actionSourceLabels] + (time ? ' · ' + time : '') + '</i>' +
+        (row.error_message ? '\n' + html(label(row.error_message)) : '');
+    }).join('\n\n');
+    return { html: true, text: '<b>Recent activity</b>\n\n' + (items ? '<blockquote>' + items + '</blockquote>' : '<i>No activity yet.</i>'), buttons };
   }
   if (name === '/accounts') {
     const page = Number(args[0] || '1');
     if (!Number.isSafeInteger(page) || page < 1 || page > 100000) return { text: 'Page must be an integer from 1 to 100000.', buttons: homeButtons() };
     const accounts = await env.DB.prepare('SELECT * FROM insb_accounts WHERE deleted_at IS NULL ORDER BY created_at,id LIMIT 11 OFFSET ?').bind((page - 1) * 10).all<AccountRow>();
     const selected = accounts.results.slice(0, 10);
-    const buttons = selected.filter(account => account.enabled).map(account => [button('🗂 ' + label(account.label), '/machines ' + account.id)]);
-    const pages = [...(page > 1 ? [button('‹ Previous', '/accounts ' + (page - 1))] : []), ...(accounts.results.length > 10 ? [button('Next ›', '/accounts ' + (page + 1))] : [])];
+    const hasMore = accounts.results.length > 10;
+    const buttons = selected.filter(account => account.enabled).map(account => [button(label(account.label), '/machines ' + account.id)]);
+    const pages = [...(page > 1 ? [button('‹ Previous', '/accounts ' + (page - 1))] : []), ...(hasMore ? [button('Next ›', '/accounts ' + (page + 1))] : [])];
     if (pages.length) buttons.push(pages);
-    buttons.push([button('🔔 Alerts', '/notifications'), button('Help', '/help')]);
-    return { html: true, text: '<b>🗂 Connected accounts</b> · page ' + page + '\n\n' + (selected.length
-      ? selected.map(account => (account.enabled ? '🟢 ' : '⚪ ') + '<b>' + safeLabel(account.label) + '</b> · ' + (account.enabled ? 'enabled' : 'disabled')).join('\n') + '\n\nPick an account to see its machines.'
-      : 'No accounts connected. Add one in the panel first.'), buttons };
+    buttons.push([button('Activity', '/activity'), button('Alerts', '/notifications')]);
+    const header = '<b>Accounts</b>' + (page > 1 || hasMore ? ' · page ' + page : '');
+    const list = selected.map(account => (account.enabled ? '🟢 ' : '⚪ ') + '<b>' + safeLabel(account.label) + '</b>' + (account.enabled ? '' : ' · <i>disabled</i>')).join('\n');
+    return { html: true, text: header + '\n\n' + (list || '<i>No accounts connected. Add one in the panel first.</i>'), buttons };
   }
   if (name === '/notifications') {
-    if (!args[0]) return { html: true, text: '<b>🔔 Offline alerts</b>\n\nCurrently: ' + (bot.notify_offline ? 'on' : 'off') + '\nYou are alerted when a machine goes from running to suspended, stopped or error. The first check only sets the baseline.', buttons: [[button(bot.notify_offline ? 'Turn alerts off' : 'Turn alerts on', '/notifications ' + (bot.notify_offline ? 'off' : 'on'))], [button('‹ Accounts', '/accounts')]] };
+    if (!args[0]) {
+      return {
+        html: true,
+        text: '<b>Offline alerts</b>\n\n<blockquote><b>Status</b>: ' + (bot.notify_offline ? 'On' : 'Off') + '\n<b>Trigger</b>: Running → Suspended, Stopped, or Error</blockquote>',
+        buttons: [[button(bot.notify_offline ? 'Turn off' : 'Turn on', '/notifications ' + (bot.notify_offline ? 'off' : 'on'))], [button('‹ Accounts', '/accounts')]],
+      };
+    }
     if (!['on', 'off'].includes(args[0])) return { text: 'Usage: /notifications on or /notifications off', buttons: homeButtons() };
     const enabled = Number(args[0] === 'on');
     await env.DB.batch([
       env.DB.prepare('DELETE FROM insb_machine_watch WHERE EXISTS(SELECT id FROM insb_telegram WHERE id=1 AND webhook_hash=? AND notify_offline<>?)').bind(bot.webhook_hash, enabled),
       env.DB.prepare('UPDATE insb_telegram SET notify_offline=? WHERE id=1 AND webhook_hash=? AND notify_offline<>?').bind(enabled, bot.webhook_hash, enabled),
     ]);
-    return { text: args[0] === 'on' ? '🔔 Offline alerts are on. The first check sets the baseline; after that you are alerted when a running machine goes offline, once per event.' : '🔕 Offline alerts are off.', buttons: homeButtons() };
+    return { html: true, text: args[0] === 'on' ? '🔔 <b>Offline alerts on</b>\nFirst check sets the baseline; alerts fire once per outage.' : '🔕 <b>Offline alerts off</b>', buttons: homeButtons() };
   }
-  if (!['/machines', '/status', '/resume', '/suspend', '/confirm-suspend', '/wake', '/keepalive', '/keepalive-set', '/release', '/confirm-release'].includes(name))
+  if (!['/machines', '/snapshots', '/status', '/metrics', '/ports', '/resume', '/suspend', '/start-machine', '/confirm-suspend', '/wake', '/keepalive', '/keepalive-set', '/release', '/confirm-release'].includes(name))
     return { text: help, html: true, buttons: homeButtons() };
   if (!args[0]) return command(env, bot, '/accounts', requestId, fetcher);
-  if (name !== '/machines' && !args[1]) return command(env, bot, '/machines ' + args[0], requestId, fetcher);
-  const account = await findAccount(env.DB, args[0]);
-  const dataKey = await automationDataKey(env);
+  if (!['/machines', '/snapshots'].includes(name) && !args[1]) return command(env, bot, '/machines ' + args[0], requestId, fetcher);
+  const [account, dataKey] = await Promise.all([findAccount(env.DB, args[0]), automationDataKey(env)]);
   const remote = new Instabox(await decryptKey(account.key_ciphertext, account.key_iv, dataKey, account.id), fetcher);
   if (name === '/machines') {
     const page = Number(args[1] || '1');
     if (!Number.isSafeInteger(page) || page < 1 || page > 100000) return { text: 'Page must be an integer from 1 to 100000.', buttons: homeButtons() };
-    const machines = (await remote.list()).filter(machine => machine.state !== 'deleted'), selected = machines.slice((page - 1) * 8, page * 8);
-    const buttons = selected.map(machine => [button(stateIcon(machine.state) + ' ' + label(machine.name), '/status ' + account.id + ' ' + machine.id)]);
+    const [allMachines, activeKa] = await Promise.all([
+      remote.list(),
+      env.DB.prepare("SELECT machine_id FROM insb_keepalive WHERE mode<>'off'").all<{ machine_id: string }>(),
+    ]);
+    const machines = allMachines.filter(machine => machine.state !== 'deleted').sort((a, b) => a.name.localeCompare(b.name));
+    const kaSet = new Set(activeKa.results.map(item => item.machine_id));
+    const totalPages = Math.max(1, Math.ceil(machines.length / 8));
+    const selected = machines.slice((page - 1) * 8, page * 8);
+    const running = machines.filter(m => m.state === 'running').length;
+    const buttons = selected.map(machine => [button(stateIcon(machine.state) + ' ' + label(machine.name) + (kaSet.has(machine.id) ? ' · ♥' : ''), '/status ' + account.id + ' ' + machine.id)]);
     const pages = [...(page > 1 ? [button('‹ Previous', '/machines ' + account.id + ' ' + (page - 1))] : []), ...(machines.length > page * 8 ? [button('Next ›', '/machines ' + account.id + ' ' + (page + 1))] : [])];
     if (pages.length) buttons.push(pages);
-    buttons.push([button('‹ Accounts', '/accounts'), button('🔄 Refresh', '/machines ' + account.id + ' ' + page)]);
-    return { html: true, text: '<b>🖥 ' + safeLabel(account.label) + '</b>\n' + machines.length + ' machines · page ' + page + '\n\n' + (selected.length
-      ? selected.map(machine => stateIcon(machine.state) + ' <b>' + safeLabel(machine.name) + '</b>\n    ' + stateLabels[machine.state] + ' · ' + machine.spec.vcpus + ' vCPU / ' + machine.spec.memMiB / 1024 + ' GB').join('\n\n') + '\n\nTap a machine to see its details.'
-      : 'No more machines.'), buttons };
+    buttons.push([button('Snapshots', '/snapshots ' + account.id), button('Refresh', '/machines ' + account.id + ' ' + page)]);
+    buttons.push([button('‹ Accounts', '/accounts')]);
+    const summary = machines.length + (machines.length === 1 ? ' machine' : ' machines') + (running ? ' · ' + running + ' running' : '') + (totalPages > 1 || page > 1 ? ' · page ' + page + '/' + totalPages : '');
+    const list = selected.map(machine => stateIcon(machine.state) + ' <b>' + safeLabel(machine.name) + '</b> — ' + stateLabels[machine.state] + (kaSet.has(machine.id) ? ' · ♥' : '') +
+      '\n<i>' + machine.spec.vcpus + ' vCPU · ' + machine.spec.memMiB / 1024 + ' GB</i>').join('\n\n');
+    return { html: true, text: '<b>' + safeLabel(account.label) + '</b>\n<i>' + summary + '</i>\n\n' + (list || '<i>No machines on this page.</i>'), buttons };
+  }
+  if (name === '/snapshots') {
+    let raw: any;
+    try { raw = await remote.request('/v1/snapshots'); }
+    catch (error) {
+      const msg = error instanceof PanelError && error.code === 'insufficient_scope'
+        ? 'Viewing snapshots requires <code>images:read</code> on this API key.'
+        : error instanceof PanelError ? html(error.message) : 'Could not load snapshots.';
+      return { html: true, text: '<b>Snapshots · ' + safeLabel(account.label) + '</b>\n\n' + msg, buttons: [[button('‹ Machines', '/machines ' + account.id)]] };
+    }
+    const items = (Array.isArray(raw?.snapshots) ? raw.snapshots : []).slice(0, 8);
+    const totalBytes = items.reduce((sum: number, s: any) => sum + (Number(s.rootSizeBytes) || 0) + (Number(s.dataSizeBytes) || 0), 0);
+    const iconFor = (s: string) => s === 'ready' ? '🟢' : s === 'failed' ? '🔴' : '🟡';
+    const stateText = (s: string) => s === 'ready' ? 'Ready' : s === 'failed' ? 'Failed' : 'Saving';
+    const body = items.length ? '<blockquote>' + items.map((s: any) => {
+      const bytes = (Number(s.rootSizeBytes) || 0) + (Number(s.dataSizeBytes) || 0);
+      return iconFor(s.status) + ' <b>' + safeLabel(String(s.name || s.id)) + '</b> · ' + stateText(s.status) +
+        '\n<i>' + sizeLabel(bytes) + (s.createdAt ? ' · ' + ago(s.createdAt) : '') + '</i>';
+    }).join('\n\n') + '</blockquote>' : '<i>No snapshots yet.</i>';
+    return {
+      html: true,
+      text: '<b>Snapshots · ' + safeLabel(account.label) + '</b>' + (items.length ? '\n<i>' + items.length + (items.length === 1 ? ' snapshot' : ' snapshots') + ' · ' + sizeLabel(totalBytes) + '</i>' : '') + '\n\n' + body,
+      buttons: [[button('Refresh', '/snapshots ' + account.id), button('‹ Machines', '/machines ' + account.id)]],
+    };
   }
   if (!/^[a-zA-Z0-9_-]{1,128}$/.test(args[1])) return { text: 'That machine ID is not valid.', buttons: homeButtons() };
-  const pending = await env.DB.prepare("SELECT * FROM insb_actions WHERE account_id=? AND machine_id=? AND state IN ('submitting','queued','running','unknown') ORDER BY created_at DESC LIMIT 1").bind(account.id, args[1]).first<ActionRow>();
-  if (pending?.operation_id) await applyOperation(env.DB, pending, await remote.operation(pending.operation_id, 0));
-  const machine = await remote.machine(args[1]);
-  const buttons = machineButtons(account.id, machine.id, machine.name);
-  if (name === '/status') {
-    if (!machine.operationId && machine.state === 'suspended') buttons[0].unshift(button('▶ Resume', '/resume ' + account.id + ' ' + machine.id));
-    if (!machine.operationId && machine.state === 'running') buttons[0].unshift(button('⏸ Suspend', '/confirm-suspend ' + account.id + ' ' + machine.id));
-    const ka = await keepaliveRow(env.DB, machine.id);
-    const left = machine.state === 'running' ? runLeftMinutes(machine) : null;
-    const lease = ka?.lease_expires_at && Date.parse(ka.lease_expires_at) > Date.now() ? 'until ' + utc(ka.lease_expires_at) : 'not active';
-    return { html: true, text: '<b>' + stateIcon(machine.state) + ' ' + safeLabel(machine.name) + '</b>\n' + safeLabel(account.label) + '\n\n<b>State</b>  ' + stateLabels[machine.state] +
-      '\n<b>Service</b>  ' + (machine.runtime.ready ? 'ready' : 'not ready') + '\n<b>Size</b>  ' + machine.spec.vcpus + ' vCPU / ' + machine.spec.memMiB / 1024 + ' GB' +
-      (left !== null ? '\n<b>Run left</b>  ' + left + ' minutes of ' + machine.maxRunMinutes : machine.maxRunMinutes !== null && machine.maxRunMinutes > 0 ? '\n<b>Run cap</b>  ' + machine.maxRunMinutes + ' minutes' : '') +
-      '\n<b>Lease</b>  ' + lease + (ka && ka.mode !== 'off' ? ' · keepalive ' + ka.mode : ' · keepalive off') +
-      '\n<b>Machine ID</b>\n<code>' + html(machine.id) + '</code>\n\n' + (machine.state === 'stopped' ? 'Start it from the panel first.' : 'Use the buttons below to act or refresh.'), buttons };
+  const [pending, initialMachine, ka] = await Promise.all([
+    env.DB.prepare("SELECT * FROM insb_actions WHERE account_id=? AND machine_id=? AND state IN ('submitting','queued','running','unknown') ORDER BY created_at DESC LIMIT 1").bind(account.id, args[1]).first<ActionRow>(),
+    remote.machine(args[1]),
+    ['/status', '/keepalive', '/release', '/confirm-release', '/confirm-suspend'].includes(name) ? keepaliveRow(env.DB, args[1]) : Promise.resolve(null),
+  ]);
+  let machine = initialMachine;
+  if (pending?.operation_id) {
+    const op = await remote.operation(pending.operation_id, 0);
+    await applyOperation(env.DB, pending, op);
+    if (op.state === 'succeeded' || op.state === 'failed') machine = await remote.machine(args[1]);
   }
-  if (name === '/confirm-suspend') return { html: true, text: '<b>⏸ Suspend ' + safeLabel(machine.name) + '?</b>\n\nServices stop while suspended, but the workspace is preserved. If keepalive is on, it may wake again inside the window.', buttons: [[button('Confirm suspend', '/suspend ' + account.id + ' ' + machine.id), button('Cancel', '/status ' + account.id + ' ' + machine.id)]] };
+  const buttons = machineButtons(account.id, machine.id, machine.state, Boolean(machine.operationId));
+  if (name === '/status') {
+    const left = machine.state === 'running' ? runLeftMinutes(machine) : null;
+    const cooldown = machine.cooldownUntil && Date.parse(machine.cooldownUntil) > Date.now() ? utc(machine.cooldownUntil) : '';
+    const leaseLive = Boolean(ka?.lease_expires_at && Date.parse(ka.lease_expires_at) > Date.now());
+    const kaLine = ka && ka.mode !== 'off'
+      ? (ka.mode === 'always' ? 'Always' : 'Windows') + (leaseLive ? ' · until ' + shortTime(ka.lease_expires_at) : ' · waiting')
+      : 'Off';
+    const lines = [
+      '<b>State</b>: ' + stateLabels[machine.state] + (machine.state === 'running' ? (machine.runtime.ready ? ' (Ready)' : ' (Starting)') : ''),
+      '<b>Specs</b>: ' + machine.spec.vcpus + ' vCPU · ' + machine.spec.memMiB / 1024 + ' GB',
+      ...(left !== null ? ['<b>Run left</b>: ' + left + 'm / ' + machine.maxRunMinutes + 'm'] : machine.maxRunMinutes !== null && machine.maxRunMinutes > 0 ? ['<b>Run cap</b>: ' + machine.maxRunMinutes + 'm'] : []),
+      ...(cooldown ? ['<b>Cooldown</b>: until ' + cooldown] : []),
+      '<b>Keepalive</b>: ' + kaLine,
+    ];
+    return {
+      html: true,
+      text: stateIcon(machine.state) + ' <b>' + safeLabel(machine.name) + '</b> · <i>' + safeLabel(account.label) + '</i>\n\n<blockquote>' + lines.join('\n') + '</blockquote>\n<code>' + html(machine.id) + '</code>',
+      buttons,
+    };
+  }
+  if (name === '/metrics') {
+    const [metricsRes, procRes] = await Promise.all([
+      fetchMachineMetrics(remote, machine.id, '15m').catch(error => ({ error })),
+      machine.state === 'running'
+        ? fetchMachineProcesses(remote, machine.id, false).catch(() => null)
+        : Promise.resolve(null),
+    ]);
+    if ('error' in metricsRes) {
+      const msg = metricsRes.error instanceof PanelError ? html(metricsRes.error.message) : 'Could not load metrics.';
+      return { html: true, text: '<b>Metrics · ' + safeLabel(machine.name) + '</b>\n\n' + msg, buttons: [[button('‹ Back', '/status ' + account.id + ' ' + machine.id)]] };
+    }
+    const latest = metricsRes.metrics.length ? metricsRes.metrics[metricsRes.metrics.length - 1] : null;
+    const dataFs = metricsRes.disk?.filesystems.find(fs => fs.mount === '/data') || metricsRes.disk?.filesystems[0];
+    const lines: string[] = [];
+    if (latest) {
+      const memPct = latest.memTotal > 0 ? Math.round((latest.memUsed / latest.memTotal) * 100) : 0;
+      lines.push('<b>CPU</b>: ' + latest.cpuUsedPct.toFixed(1) + '% (' + (latest.cpuCount || machine.spec.vcpus) + ' vCPU)');
+      lines.push('<b>Memory</b>: ' + formatBytes(latest.memUsed) + ' / ' + formatBytes(latest.memTotal) + ' (' + memPct + '%)');
+      if (latest.netInBytesPerSec !== undefined || latest.netOutBytesPerSec !== undefined) {
+        lines.push('<b>Network</b>: ↓ ' + formatRate(latest.netInBytesPerSec || 0) + ' · ↑ ' + formatRate(latest.netOutBytesPerSec || 0));
+      }
+      if (latest.diskReadBytesPerSec !== undefined || latest.diskWriteBytesPerSec !== undefined) {
+        lines.push('<b>Disk I/O</b>: R ' + formatRate(latest.diskReadBytesPerSec || 0) + ' · W ' + formatRate(latest.diskWriteBytesPerSec || 0));
+      }
+      if (dataFs) {
+        lines.push('<b>Disk ' + html(dataFs.mount) + '</b>: ' + formatBytes(dataFs.usedBytes) + ' / ' + formatBytes(dataFs.sizeBytes) + ' (' + Math.round(dataFs.usedPct) + '%)');
+      }
+    } else {
+      lines.push('<i>No recent host samples (machine is ' + stateLabels[machine.state].toLowerCase() + ').</i>');
+    }
+    const topProcs = procRes?.processes
+      ? [...procRes.processes].sort((a, b) => b.cpuPercent - a.cpuPercent || b.memPercent - a.memPercent).slice(0, 5)
+      : [];
+    const procBlock = topProcs.length
+      ? '\n\n<b>Top processes</b>\n<blockquote>' + topProcs.map(p =>
+          '<code>' + p.pid + '</code> · ' + p.cpuPercent.toFixed(1) + '% CPU · ' + p.memPercent.toFixed(1) + '% MEM\n<i>' + html(label(p.command).slice(0, 56)) + '</i>'
+        ).join('\n') + '</blockquote>'
+      : '';
+    return {
+      html: true,
+      text: stateIcon(machine.state) + ' <b>Metrics · ' + safeLabel(machine.name) + '</b>\n\n<blockquote>' + lines.join('\n') + '</blockquote>' + procBlock,
+      buttons: [[button('Refresh', '/metrics ' + account.id + ' ' + machine.id), button('‹ Back', '/status ' + account.id + ' ' + machine.id)]],
+    };
+  }
+  if (name === '/ports') {
+    let raw: any;
+    try { raw = await remote.request('/v1/machines/' + encodeURIComponent(machine.id) + '/ports'); }
+    catch (error) {
+      const msg = error instanceof PanelError ? html(error.message) : 'Could not load ports.';
+      return { html: true, text: '<b>Ports · ' + safeLabel(machine.name) + '</b>\n\n' + msg, buttons: [[button('‹ Back', '/status ' + account.id + ' ' + machine.id)]] };
+    }
+    const list = (Array.isArray(raw?.ports) ? raw.ports : []).slice().sort((a: any, b: any) => Number(a.port) - Number(b.port));
+    const portRows: Button[][] = [];
+    const lines = list.map((p: any) => {
+      const url = raw?.enabled ? publicPortUrl(String(p.url || '')) : '';
+      const portName = p.name ? safeLabel(String(p.name)) : 'Port ' + p.port;
+      if (url && portRows.length < 6) portRows.push([linkButton('↗ ' + p.port + ' · ' + label(String(p.name || 'Open')), url)]);
+      return '<b>' + html(String(p.port)) + '</b> · ' + portName + (url ? '\n<code>' + html(url) + '</code>' : '');
+    });
+    const text = '<b>Ports · ' + safeLabel(machine.name) + '</b>\n<i>' + list.length + ' of ' + maxPublicPorts + ' public</i>\n\n' +
+      (lines.length ? '<blockquote>' + lines.join('\n\n') + '</blockquote>' : '<i>No public ports.</i>');
+    return { html: true, text, buttons: [...portRows, [button('Refresh', '/ports ' + account.id + ' ' + machine.id), button('‹ Back', '/status ' + account.id + ' ' + machine.id)]] };
+  }
+  if (name === '/confirm-suspend') {
+    const kaActive = Boolean(ka && ka.mode !== 'off');
+    return {
+      html: true,
+      text: '<b>Suspend ' + safeLabel(machine.name) + '?</b>\n\nServices pause while your workspace stays intact.' + (kaActive ? '\n<i>Keepalive is on — it may wake again inside its window.</i>' : ''),
+      buttons: [[button('Confirm suspend', '/suspend ' + account.id + ' ' + machine.id), button('Cancel', '/status ' + account.id + ' ' + machine.id)]],
+    };
+  }
   if (name === '/wake') {
+    const settings = await keepaliveSettings(env.DB);
     try { await remote.wake(machine.id); }
     catch { await remote.change(machine.id, machine.state === 'stopped' ? 'start' : 'resume', 'panel-wake-' + requestId); }
-    let note = 'Wake requested.';
-    try { const lease = await remote.renewLease(machine.id, (await keepaliveSettings(env.DB)).leaseName, (await keepaliveSettings(env.DB)).leaseTtlSeconds); note = 'Awake and lease renewed' + (lease.expiresAt ? ' until ' + utc(lease.expiresAt) : '') + '.'; }
-    catch { note += ' The lease will renew on the next keepalive check.'; }
-    return { text: note, buttons: machineButtons(account.id, machine.id, machine.name) };
+    let note = 'Awake requested.';
+    try {
+      const lease = await remote.renewLease(machine.id, settings.leaseName, settings.leaseTtlSeconds);
+      note = '✅ <b>' + safeLabel(machine.name) + '</b> awake · lease renewed' + (lease.expiresAt ? ' until ' + shortTime(lease.expiresAt) : '') + '.';
+    } catch { note = '⏳ <b>' + safeLabel(machine.name) + '</b> waking · lease will renew on the next check.'; }
+    return { html: true, text: note, buttons };
   }
   if (name === '/keepalive' || name === '/keepalive-set') {
-    const settings = await keepaliveSettings(env.DB);
+    const [settings, activeCountRow] = await Promise.all([
+      keepaliveSettings(env.DB),
+      env.DB.prepare("SELECT COUNT(*) AS count FROM insb_keepalive WHERE mode<>'off'").first<{ count: number }>(),
+    ]);
     if (name === '/keepalive-set') {
-      if (!['always', 'off'].includes(args[2])) return { text: 'Usage: /keepalive-set <account> <machine> <always|off>', buttons: machineButtons(account.id, machine.id, machine.name) };
-      const overview = await saveKeepalive(env, account, machine.id, { mode: args[2], timezone: 'UTC', windows: [] }, dataKey, fetcher);
-      const policy = overview.policies.find(item => item.machineId === machine.id);
-      return { text: args[2] === 'off' ? 'Keepalive turned off for ' + label(machine.name) + '. The lease is released, so it idle-pauses again after 30 minutes.' : 'Keepalive is on around the clock for ' + label(machine.name) + '.', buttons: policy ? machineButtons(account.id, machine.id, machine.name) : homeButtons() };
+      if (!['always', 'off'].includes(args[2])) return { text: 'Usage: /keepalive-set <account> <machine> <always|off>', buttons };
+      await saveKeepalive(env, account, machine.id, { mode: args[2], timezone: 'UTC', windows: [] }, dataKey, fetcher);
+      return {
+        html: true,
+        text: args[2] === 'off'
+          ? '<b>Keepalive off · ' + safeLabel(machine.name) + '</b>\nLease released; idle pause restored.'
+          : '💓 <b>Keepalive on · ' + safeLabel(machine.name) + '</b>\nLease renews automatically around the clock.',
+        buttons,
+      };
     }
-    const ka = await keepaliveRow(env.DB, machine.id);
-    const on = ka && ka.mode !== 'off';
-    const lease = ka?.lease_expires_at ? (Date.parse(ka.lease_expires_at) > Date.now() ? 'until ' + utc(ka.lease_expires_at) : 'expired') : 'not active';
-    return { html: true, text: '<b>💓 Keepalive · ' + safeLabel(machine.name) + '</b>\n\n<b>Mode</b>  ' + (on ? ka!.mode : 'off') +
-      '\n<b>Lease</b>  ' + lease + '\n<b>Run cap</b>  ' + (machine.maxRunMinutes !== null && machine.maxRunMinutes > 0 ? machine.maxRunMinutes + ' minutes' : 'unlimited') +
-      '\n<b>Rotation</b>  ' + (settings.rotate ? 'on, ' + settings.rotateMarginMinutes + ' min before the cap' : 'off') + '\n<b>Lease length</b>  ' + settings.leaseTtlSeconds + 's' +
-      (ka?.run_left_minutes !== null && ka?.run_left_minutes !== undefined ? '\n<b>Run left</b>  ' + ka.run_left_minutes + ' minutes' : '') +
-      '\n\n' + (ka?.last_error ? '⚠️ ' + html(label(ka.last_error)) : ka?.last_result ? html(label(ka.last_result)) : 'Waiting for the next check.') +
-      '\n\nA lease prevents the 30-minute idle pause. Rotation resets the free-plan run timer before the cap, so no cooldown starts.', buttons: [
-      [on ? button('Turn keepalive off', '/keepalive-set ' + account.id + ' ' + machine.id + ' off') : button('Keepalive always on', '/keepalive-set ' + account.id + ' ' + machine.id + ' always')],
-      [button('Drop lease', '/release ' + account.id + ' ' + machine.id), button('‹ Back', '/status ' + account.id + ' ' + machine.id)],
-    ] };
+    const on = Boolean(ka && ka.mode !== 'off');
+    const leaseLive = Boolean(ka?.lease_expires_at && Date.parse(ka.lease_expires_at) > Date.now());
+    const lease = leaseLive ? 'Active until ' + shortTime(ka!.lease_expires_at) : ka?.lease_expires_at ? 'Expired' : 'Inactive';
+    const slots = (activeCountRow?.count ?? 0) + '/' + settings.maxMachines;
+    const lines = [
+      '<b>Mode</b>: ' + (on ? (ka!.mode === 'always' ? 'Always' : 'Windows') : 'Off') + ' (' + slots + ' slots)',
+      '<b>Lease</b>: ' + lease + ' (' + settings.leaseTtlSeconds + 's)',
+      '<b>Run cap</b>: ' + (machine.maxRunMinutes !== null && machine.maxRunMinutes > 0 ? machine.maxRunMinutes + 'm' : 'Unlimited') + (ka?.run_left_minutes !== null && ka?.run_left_minutes !== undefined ? ' · ' + ka.run_left_minutes + 'm left' : ''),
+      '<b>Rotation</b>: ' + (settings.rotate ? 'On (' + settings.rotateMarginMinutes + 'm before cap)' : 'Off'),
+      ...(ka?.last_error ? ['<b>Error</b>: ' + html(label(ka.last_error))] : ka?.last_result ? ['<b>Last</b>: ' + html(label(ka.last_result))] : []),
+    ];
+    return {
+      html: true,
+      text: '<b>Keepalive · ' + safeLabel(machine.name) + '</b>\n\n<blockquote>' + lines.join('\n') + '</blockquote>',
+      buttons: [
+        on ? [button('Turn off', '/keepalive-set ' + account.id + ' ' + machine.id + ' off'), button('Drop lease', '/release ' + account.id + ' ' + machine.id)]
+          : [button('Turn on (always)', '/keepalive-set ' + account.id + ' ' + machine.id + ' always'), button('Wake & renew', '/wake ' + account.id + ' ' + machine.id)],
+        [button('Refresh', '/keepalive ' + account.id + ' ' + machine.id), button('‹ Back', '/status ' + account.id + ' ' + machine.id)],
+      ],
+    };
   }
   if (name === '/release' || name === '/confirm-release') {
-    if (name === '/release' && args[2] !== 'yes') return { html: true, text: '<b>Drop the lease for ' + safeLabel(machine.name) + '?</b>\n\nIf keepalive stays on, the next check takes the lease again within a minute. If you want the machine to idle-pause, turn keepalive off.', buttons: [[button('Drop lease', '/confirm-release ' + account.id + ' ' + machine.id + ' yes'), button('Cancel', '/status ' + account.id + ' ' + machine.id)]] };
-    const ka = await keepaliveRow(env.DB, machine.id);
+    if (name === '/release' && args[2] !== 'yes') {
+      return {
+        html: true,
+        text: '<b>Drop lease for ' + safeLabel(machine.name) + '?</b>\n\n' + (ka && ka.mode !== 'off' ? 'Keepalive is still on and will renew it on the next minute. Turn keepalive off to allow idle pause.' : 'The machine will idle-pause after 30 minutes of inactivity.'),
+        buttons: [[button('Drop lease', '/confirm-release ' + account.id + ' ' + machine.id + ' yes'), button('Cancel', '/status ' + account.id + ' ' + machine.id)]],
+      };
+    }
     try { ka ? await releaseKeepalive(env, account, machine.id, dataKey, fetcher) : await remote.releaseLease(machine.id, (await keepaliveSettings(env.DB)).leaseName); }
-    catch (error) { return { text: 'Could not drop the lease: ' + (error instanceof Error ? error.message : 'try again later.'), buttons: machineButtons(account.id, machine.id, machine.name) }; }
-    return { text: 'Lease dropped for ' + label(machine.name) + '.' + (ka && ka.mode !== 'off' ? ' Keepalive is still on, so it will be renewed on the next check.' : ''), buttons: machineButtons(account.id, machine.id, machine.name) };
+    catch (error) { return { text: 'Could not drop the lease: ' + (error instanceof Error ? error.message : 'try again later.'), buttons }; }
+    return { html: true, text: '<b>Lease dropped · ' + safeLabel(machine.name) + '</b>' + (ka && ka.mode !== 'off' ? '\n<i>Keepalive is still on and will renew on the next check.</i>' : ''), buttons };
   }
-  return { text: await submitAction(env, account, remote, machine, name === '/resume' ? 'resume' : 'suspend', requestId), buttons };
+  const actionType: ActionType = name === '/resume' ? 'resume' : name === '/start-machine' ? 'start' : 'suspend';
+  return { html: true, text: await submitAction(env, account, remote, machine, actionType, requestId), buttons };
 }
 function setState(state: string) {
   return ({ submitting: 'Submitting', queued: 'Queued', running: 'Running', succeeded: 'Complete', failed: 'Failed', unknown: 'Unconfirmed' } as Record<string, string>)[state] || state;
@@ -352,7 +526,14 @@ function setState(state: string) {
 export async function telegramWebhook(env: AutomationEnv, request: Request, fetcher?: Fetcher): Promise<Response> {
   const header = request.headers.get('X-Telegram-Bot-Api-Secret-Token') || '';
   if (!/^[a-zA-Z0-9_-]{43}$/.test(header)) return new Response('Forbidden', { status: 403 });
-  const db = database(env), bot = await botRow(db);
+  const db = database(env);
+  let bot: BotRow | null;
+  try { bot = await botRow(db); }
+  catch (error) {
+    if (!isMissingPanelTable(error)) throw error;
+    await ensureDatabase(db);
+    bot = await botRow(db);
+  }
   if (!bot || await digest(header) !== bot.webhook_hash) return new Response('Forbidden', { status: 403 });
   const update = await request.json().catch(() => null) as TelegramUpdate | null;
   const callback = update?.callback_query, message = callback ? callback.message : update?.message;
@@ -362,41 +543,57 @@ export async function telegramWebhook(env: AutomationEnv, request: Request, fetc
       (callback ? typeof callback.id !== 'string' || callback.id.length > 200 || !Number.isSafeInteger(message.message_id) || message.message_id! <= 0
         : typeof message.text !== 'string' || !message.text.startsWith('/') || message.text.length > 1000))
     return Response.json({ ok: true });
-  await ensureDatabase(db);
-  const telegram = await botClient(env, bot, fetcher);
-  let selectedButton: ButtonRow | null = null;
-  if (callback) {
-    if (typeof callback.data === 'string' && /^ib:[a-f0-9]{32}$/.test(callback.data)) {
-      selectedButton = await db.prepare('SELECT command,request_id FROM insb_telegram_buttons WHERE token=? AND webhook_hash=? AND expires_at>?')
-        .bind(callback.data.slice(3), bot.webhook_hash, Date.now()).first<ButtonRow>();
-    }
-    try { await telegram.request('answerCallbackQuery', { callback_query_id: callback.id, ...(selectedButton ? {} : { text: 'This button expired. Send /accounts to reopen the list.', show_alert: true }) }); }
-    catch { /* An expired callback must not block a valid action or retry. */ }
-    if (!selectedButton) return Response.json({ ok: true });
-  }
   const timestamp = Date.now();
-  let entry = await db.prepare('SELECT request_id,status FROM insb_telegram_updates WHERE update_id=?').bind(update.update_id).first<{ request_id: string; status: string }>();
+  const validToken = callback && typeof callback.data === 'string' && /^ib:[a-f0-9]{32}$/.test(callback.data) ? callback.data.slice(3) : null;
+  const [telegram, selectedButton, existingEntry] = await Promise.all([
+    botClient(env, bot, fetcher),
+    validToken
+      ? db.prepare('SELECT command,request_id FROM insb_telegram_buttons WHERE token=? AND webhook_hash=? AND expires_at>?')
+        .bind(validToken, bot.webhook_hash, timestamp).first<ButtonRow>()
+      : Promise.resolve(null),
+    db.prepare('SELECT request_id,status FROM insb_telegram_updates WHERE update_id=?').bind(update.update_id).first<{ request_id: string; status: string }>(),
+  ]);
+  if (callback && !selectedButton) {
+    try { await telegram.request('answerCallbackQuery', { callback_query_id: callback.id, text: 'This button expired. Send /accounts to reopen the list.', show_alert: true }); }
+    catch { /* Ignore expired callback acknowledgement errors. */ }
+    return Response.json({ ok: true });
+  }
+  // Answer valid callbacks in parallel with command execution to eliminate an extra round-trip before work starts.
+  const ack = callback
+    ? telegram.request('answerCallbackQuery', { callback_query_id: callback.id }).catch(() => {})
+    : Promise.resolve();
+  let entry = existingEntry;
   if (!entry) {
     if (!callback && typeof message.date === 'number' && Math.abs(timestamp - message.date * 1000) > 300000) return Response.json({ ok: true });
-    await db.prepare('INSERT OR IGNORE INTO insb_telegram_updates (update_id,request_id,expires_at) VALUES (?,?,?)')
-      .bind(update.update_id, selectedButton?.request_id || crypto.randomUUID(), timestamp + 7 * 86400000).run();
-    entry = await db.prepare('SELECT request_id,status FROM insb_telegram_updates WHERE update_id=?').bind(update.update_id).first<{ request_id: string; status: string }>();
+    const reqId = selectedButton?.request_id || crypto.randomUUID();
+    const [, claim, persisted] = await db.batch([
+      db.prepare('INSERT OR IGNORE INTO insb_telegram_updates (update_id,request_id,expires_at) VALUES (?,?,?)')
+        .bind(update.update_id, reqId, timestamp + 7 * 86400000),
+      db.prepare("UPDATE insb_telegram_updates SET status='processing',lease_until=? WHERE update_id=? AND status<>'done' AND lease_until<=?")
+        .bind(timestamp + 60000, update.update_id, timestamp),
+      db.prepare('SELECT request_id,status FROM insb_telegram_updates WHERE update_id=?').bind(update.update_id),
+    ]);
+    const row = (persisted.results as { request_id: string; status: string }[])[0];
+    if (!row || !claim.meta.changes) { await ack; return new Response('Retry later', { status: 503 }); }
+    entry = row;
+  } else {
+    if (entry.status === 'done') { await ack; return Response.json({ ok: true }); }
+    const claim = await db.prepare("UPDATE insb_telegram_updates SET status='processing',lease_until=? WHERE update_id=? AND status<>'done' AND lease_until<=?")
+      .bind(timestamp + 60000, update.update_id, timestamp).run();
+    if (!claim.meta.changes) { await ack; return new Response('Retry later', { status: 503 }); }
   }
-  if (!entry || entry.status === 'done') return Response.json({ ok: true });
-  const claim = await db.prepare("UPDATE insb_telegram_updates SET status='processing',lease_until=? WHERE update_id=? AND status<>'done' AND lease_until<=?")
-    .bind(timestamp + 60000, update.update_id, timestamp).run();
-  if (!claim.meta.changes) return new Response('Retry later', { status: 503 });
   try {
     let reply: Reply;
     try { reply = await command(env, bot, selectedButton?.command || message.text!, entry.request_id, fetcher); }
     catch (error) { reply = { text: error instanceof PanelError ? error.message : 'The request could not be completed. Try again shortly.', buttons: homeButtons() }; }
     const current = await botRow(db);
-    if (current?.webhook_hash !== bot.webhook_hash) return Response.json({ ok: true });
-    await telegram.reply(db, bot, reply, callback ? message.message_id : undefined);
+    if (current?.webhook_hash !== bot.webhook_hash) { await ack; return Response.json({ ok: true }); }
+    await Promise.all([ack, telegram.reply(db, bot, reply, callback ? message.message_id : undefined)]);
     await db.batch([db.prepare("UPDATE insb_telegram_updates SET status='done',lease_until=0 WHERE update_id=?").bind(update.update_id),
       db.prepare('DELETE FROM insb_telegram_updates WHERE expires_at<?').bind(timestamp)]);
     return Response.json({ ok: true });
   } catch {
+    await ack;
     await db.prepare("UPDATE insb_telegram_updates SET status='pending',lease_until=0 WHERE update_id=?").bind(update.update_id).run();
     return new Response('Retry later', { status: 503 });
   }
@@ -435,7 +632,12 @@ export async function checkTelegramNotifications(env: AutomationEnv, dataKey: st
       const current = await botRow(db);
       if (!current?.notify_offline || current.webhook_hash !== bot.webhook_hash) return;
       const [heading, ...lines] = pendingText.replace(/\n\/status [^\n]+$/, '').split('\n');
-      await telegram.reply(db, bot, { html: true, text: '<b>' + html(heading) + '</b>\n\n' + html(lines.join('\n')) + (machine.state === 'running' ? '\n\n🟢 It is running again.' : '\n\nUse the buttons below for the latest state.'), buttons: machineButtons(account.id, machine.id, machine.name) });
+      const alertButtons = machineButtons(account.id, machine.id, machine.state);
+      await telegram.reply(db, bot, {
+        html: true,
+        text: '🔴 <b>' + html(heading.replace(/^🔔\s*/, '')) + '</b>\n\n<blockquote>' + html(lines.join('\n')) + '</blockquote>' + (machine.state === 'running' ? '\n\n🟢 It is running again.' : ''),
+        buttons: alertButtons,
+      });
       await db.prepare('UPDATE insb_machine_watch SET pending_text=NULL WHERE machine_id=?').bind(machine.id).run();
     }
     if (machine.state === 'running' && previous.state !== 'running')

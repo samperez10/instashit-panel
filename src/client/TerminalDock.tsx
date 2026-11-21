@@ -20,7 +20,7 @@ export default function TerminalDock({ windows, restore, close }: {
         title={row.machine.name + ' · ' + row.account.label + (closeAt === null ? ' · minimized, click to restore' : ' · restore within 60 seconds to cancel disconnect')}
         onClick={() => restore(row.machine.id)}>
         <span className="terminal-dock-square"><Maximize2 size={17}/></span>
-        <span className="terminal-dock-label"><strong>{row.machine.name}</strong><small>{closeAt === null ? 'Minimized' : Math.max(0, Math.min(60, Math.ceil((closeAt - now) / 1000))) + 's to disconnect'}</small></span>
+        <span className="terminal-dock-label"><strong>{row.machine.name}</strong><small>{closeAt === null ? 'Minimized' : Math.max(0, Math.min(60, Math.ceil((closeAt - now) / 1000))) + 's left'}</small></span>
       </button>
       <button className="terminal-dock-close" aria-label={'Disconnect terminal for ' + row.machine.name + ' now'} title="Disconnect now and remove the window" onClick={() => close(row.machine.id)}><X size={14}/></button>
     </div>)}
