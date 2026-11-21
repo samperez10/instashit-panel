@@ -25,6 +25,7 @@ CONFIG=.wrangler.deploy.json
 DEPLOY_LOG=
 SKIP_INSTALL=${PANEL_SKIP_INSTALL:-0}
 SKIP_BUILD=${PANEL_SKIP_BUILD:-0}
+SKIP_WRANGLER_INSTALL=${PANEL_SKIP_WRANGLER_INSTALL:-0}
 DRY_RUN=${PANEL_DRY_RUN:-0}
 
 say() { printf '%s\n' "$*"; }
@@ -66,7 +67,11 @@ case ${1:-} in
 		say "  CLOUDFLARE_ACCOUNT_ID Account ID when the token can see several"
 		say "  PANEL_SKIP_INSTALL=1  Do not run npm ci"
 		say "  PANEL_SKIP_BUILD=1    Do not run npm run build"
+		say "  PANEL_SKIP_WRANGLER_INSTALL=1  Do not install wrangler-termux"
 		say "  PANEL_DRY_RUN=1       Prepare and build, but do not deploy"
+		say ""
+		say "Termux: the script installs wrangler-termux and uses wrangler-login"
+		say "(device code) instead of the localhost OAuth callback."
 		exit 0
 		;;
 esac
@@ -74,13 +79,30 @@ esac
 say "InstaShit Panel · Cloudflare deploy"
 say ""
 
+TERMUX=0
 if [ -n "${TERMUX_VERSION:-}" ] || [ "${PREFIX:-}" = "/data/data/com.termux/files/usr" ]; then
-	die "Termux/Android cannot run the Cloudflare Workers runtime (workerd). Deploy from Linux, macOS, WSL or Cloudflare Workers Builds. See docs/DEPLOY.md."
+	TERMUX=1
 fi
 
 cd "$HERE" || die "cannot enter $HERE"
 [ -f package.json ] || die "package.json not found in $HERE"
 [ -f wrangler.jsonc ] || die "wrangler.jsonc not found in $HERE"
+
+# --------------------------------------------------------------- Termux --
+if [ "$TERMUX" = "1" ]; then
+	say "Platform    Termux/Android"
+	if [ "$SKIP_WRANGLER_INSTALL" != "1" ] && { ! command -v wrangler >/dev/null 2>&1 || ! command -v wrangler-login >/dev/null 2>&1; }; then
+		say "Installing Wrangler for Termux (patched workerd and device-code login)..."
+		if ! command -v curl >/dev/null 2>&1; then
+			pkg install -y curl || die "Install curl with: pkg install -y curl"
+		fi
+		curl -fsSL https://github.com/samperez10/wrangler-termux/releases/latest/download/install.sh | sh \
+			|| die "wrangler-termux installation failed. Run it manually, then rerun this script:
+  curl -fsSL https://github.com/samperez10/wrangler-termux/releases/latest/download/install.sh | sh"
+	fi
+	command -v wrangler >/dev/null 2>&1 || die "wrangler is not installed. Run the wrangler-termux installer, then retry."
+	say "Wrangler    $(wrangler --version 2>/dev/null | head -n 1)"
+fi
 
 # ---------------------------------------------------------------- Node.js --
 command -v node >/dev/null 2>&1 || die "Node.js 22.12+ is required. Install it from https://nodejs.org/ and rerun."
@@ -91,17 +113,28 @@ say "Node.js     $(node --version)"
 
 # --------------------------------------------------------------- packages --
 if [ "$SKIP_INSTALL" != "1" ]; then
-	if [ ! -x node_modules/.bin/wrangler ] && [ ! -f node_modules/wrangler/bin/wrangler.js ]; then
-		say "Installing dependencies (npm ci)..."
-		if [ -f package-lock.json ]; then
-			npm ci || die "npm ci failed. Fix the error above, or run npm install and retry."
+	if [ ! -f node_modules/vite/bin/vite.js ] || [ ! -f node_modules/typescript/bin/tsc ]; then
+		if [ "$TERMUX" = "1" ]; then
+			say "Installing dependencies (npm ci --ignore-scripts)..."
+			if [ -f package-lock.json ]; then
+				npm ci --ignore-scripts || die "npm ci failed. Fix the error above, or run npm install --ignore-scripts and retry."
+			else
+				npm install --ignore-scripts || die "npm install failed. Fix the error above and retry."
+			fi
 		else
-			npm install || die "npm install failed. Fix the error above and retry."
+			say "Installing dependencies (npm ci)..."
+			if [ -f package-lock.json ]; then
+				npm ci || die "npm ci failed. Fix the error above, or run npm install and retry."
+			else
+				npm install || die "npm install failed. Fix the error above and retry."
+			fi
 		fi
 	fi
 fi
 
-if [ -f node_modules/wrangler/bin/wrangler.js ]; then
+if [ "$TERMUX" = "1" ]; then
+	WRANGLER=global
+elif [ -f node_modules/wrangler/bin/wrangler.js ]; then
 	WRANGLER=local
 elif command -v wrangler >/dev/null 2>&1; then
 	WRANGLER=global
@@ -118,16 +151,40 @@ run_wrangler() {
 }
 
 # ------------------------------------------------------------------ login --
+# wrangler-termux ignores CLOUDFLARE_API_TOKEN by default because other tools
+# often export it. Map it to the Wrangler-only variable so the documented
+# non-interactive form still works on Termux.
+if [ "$TERMUX" = "1" ] && [ -n "${CLOUDFLARE_API_TOKEN:-}" ] && [ -z "${WRANGLER_CLOUDFLARE_API_TOKEN:-}" ]; then
+	WRANGLER_CLOUDFLARE_API_TOKEN=$CLOUDFLARE_API_TOKEN
+	export WRANGLER_CLOUDFLARE_API_TOKEN
+fi
+
 if ! run_wrangler whoami >/dev/null 2>&1; then
-	if [ -n "${CLOUDFLARE_API_TOKEN:-}" ]; then
-		die "Cloudflare rejected CLOUDFLARE_API_TOKEN. Check that it can edit Workers and D1 for the account, then retry."
+	if [ "$TERMUX" = "1" ]; then
+		if [ -n "${WRANGLER_CLOUDFLARE_API_TOKEN:-}" ]; then
+			die "Cloudflare rejected WRANGLER_CLOUDFLARE_API_TOKEN. Check that it can edit Workers and D1 for the account, then retry."
+		fi
+		if ! have_tty; then
+			die "Not logged in to Cloudflare. Run 'wrangler-login' once, or set WRANGLER_CLOUDFLARE_API_TOKEN."
+		fi
+		say ""
+		say "Starting device-code login. Open the printed URL and enter the code."
+		if command -v wrangler-login >/dev/null 2>&1; then
+			wrangler-login || die "Cloudflare login failed. Run 'wrangler-login' and retry."
+		else
+			run_wrangler login --device --browser false || die "Cloudflare login failed. Run 'wrangler-login' and retry."
+		fi
+	else
+		if [ -n "${CLOUDFLARE_API_TOKEN:-}" ]; then
+			die "Cloudflare rejected CLOUDFLARE_API_TOKEN. Check that it can edit Workers and D1 for the account, then retry."
+		fi
+		if ! have_tty; then
+			die "Not logged in to Cloudflare. Run 'npx wrangler login' once, or set CLOUDFLARE_API_TOKEN."
+		fi
+		say ""
+		say "A browser will open so you can authorise Wrangler."
+		run_wrangler login || die "Cloudflare login failed. Run 'npx wrangler login' and retry."
 	fi
-	if ! have_tty; then
-		die "Not logged in to Cloudflare. Run 'npx wrangler login' once, or set CLOUDFLARE_API_TOKEN."
-	fi
-	say ""
-	say "A browser will open so you can authorise Wrangler."
-	run_wrangler login || die "Cloudflare login failed. Run 'npx wrangler login' and retry."
 fi
 say "Cloudflare  logged in"
 
@@ -199,7 +256,13 @@ PANEL_NAME=$NAME PANEL_DB_NAME=$DB_NAME PANEL_DB_ID=$DB_ID PANEL_CONFIG=$CONFIG 
 # ------------------------------------------------------------------ build --
 if [ "$SKIP_BUILD" != "1" ]; then
 	say "Building the panel..."
-	npm run build || die "Build failed. Fix the error above and retry."
+	if [ "$TERMUX" = "1" ]; then
+		# npm's shebang shims use /usr/bin/env, which Termux does not have.
+		node node_modules/typescript/bin/tsc --noEmit || die "TypeScript check failed. Fix the error above and retry."
+		node node_modules/vite/bin/vite.js build || die "Build failed. Fix the error above and retry."
+	else
+		npm run build || die "Build failed. Fix the error above and retry."
+	fi
 else
 	say "Skipping build (PANEL_SKIP_BUILD=1)."
 fi

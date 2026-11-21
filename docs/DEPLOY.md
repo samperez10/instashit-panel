@@ -9,7 +9,7 @@ one command; the dashboard path needs no local Node.js.
 | --- | --- |
 | Cloudflare account | The free Workers and D1 plans work for a small panel. A paid plan is only suggested above 20 keepalive machines. |
 | InstaBox account | Create an API key under **Profile → API keys**. Grant **`machines:write`** (it includes read access and is enough for terminals, files and the desktop). Snapshots also need `images:read`, `images:write` and `images:delete`. |
-| Node.js 22.12+ | Includes `npm` and `npx`. Check with `node --version`. |
+| Node.js 22.12+ | Desktop only; the Termux path installs Node.js and Wrangler with `wrangler-termux`. |
 | Git | To clone and update. Windows users can use Git for Windows, WSL or GitHub Desktop. |
 | A browser | Cloudflare login and the panel itself. |
 
@@ -17,8 +17,10 @@ You do **not** need a VPS, an SSH key, a Cloudflare Access policy, an encryption
 secret or a manually generated password hash. The Worker creates its own tables
 and keys on first use.
 
-> **Termux / Android:** the local build uses `workerd`, which has no Android
-> build. Deploy from Linux, macOS, WSL or Cloudflare Workers Builds instead.
+> **Termux / Android:** supported through
+> [wrangler-termux](https://github.com/samperez10/wrangler-termux). The deploy
+> script installs it when missing and uses the device-code login, so no
+> localhost OAuth callback is needed.
 
 ## Path A — one command (recommended)
 
@@ -45,14 +47,43 @@ If you prefer not to change the policy for the window, run:
 powershell -ExecutionPolicy Bypass -File .\deploy-panel.ps1
 ```
 
+### Termux
+
+```sh
+pkg install -y git
+git clone https://github.com/samperez10/instashit-panel.git
+cd instashit-panel
+sh deploy-panel.sh
+```
+
+The first run installs `wrangler-termux`, which provides a patched global
+`wrangler` and the `wrangler-login` command. Login uses a device code: open the
+printed URL, enter the code, and approve from any device. No localhost callback
+or phone browser is needed.
+
+To install Wrangler manually first:
+
+```sh
+pkg install -y curl
+curl -fsSL https://github.com/samperez10/wrangler-termux/releases/latest/download/install.sh | sh
+wrangler-login
+wrangler --version
+```
+
+The deploy script installs npm dependencies with `--ignore-scripts` so the
+Android-incompatible `workerd` postinstall is skipped. It then builds with
+`node node_modules/typescript/bin/tsc` and `node node_modules/vite/bin/vite.js`
+because Termux has no `/usr/bin/env` for npm's shebang shims. Deploying works;
+`wrangler dev` and the backend test suite do not.
+
 The script asks for:
 
 1. **Worker name** — press Enter for `instashit-panel`.
 2. **D1 database name** — press Enter for `instashit-db`. If it does not exist, the script offers to create it.
 
-It then logs in to Cloudflare (a browser opens the first time), installs
-dependencies, builds the panel, writes a throwaway `.wrangler.deploy.json`,
-deploys the Worker and prints the URL.
+It then logs in to Cloudflare (a browser opens on desktop; Termux prints a
+device code), installs dependencies, builds the panel, writes a throwaway
+`.wrangler.deploy.json`, deploys the Worker and prints the URL.
 
 ### Non-interactive
 
@@ -74,6 +105,11 @@ $env:CLOUDFLARE_API_TOKEN = '...'
 
 The token needs **Workers Scripts: Edit** and **D1: Edit** for the account. If
 the account has several accounts, also set `CLOUDFLARE_ACCOUNT_ID`.
+
+On Termux, use `WRANGLER_CLOUDFLARE_API_TOKEN` instead of
+`CLOUDFLARE_API_TOKEN`; the Termux launcher ignores the generic variable so it
+cannot silently use a token exported for another tool. The deploy script maps
+`CLOUDFLARE_API_TOKEN` to the Wrangler-only variable automatically.
 
 ### Reuse an existing database or Worker
 
@@ -195,9 +231,9 @@ request after an update.
 
 | Symptom | Fix |
 | --- | --- |
-| `Node.js 22.12+ is required` | Install the current LTS from nodejs.org. |
-| `npm ci` fails on `workerd` with Android/arm64 | Termux cannot build this project. Use Linux, WSL, macOS or Workers Builds. |
-| `wrangler whoami` fails | Run `npx wrangler login`, or set `CLOUDFLARE_API_TOKEN`. |
+| `Node.js 22.12+ is required` | Install the current LTS from nodejs.org. On Termux, rerun the `wrangler-termux` installer. |
+| Termux cannot start `wrangler` or `workerd` | Install [wrangler-termux](https://github.com/samperez10/wrangler-termux), then run `wrangler-login`. The deploy script does this automatically and skips the `workerd` postinstall with `npm ci --ignore-scripts`. |
+| `wrangler whoami` fails | Desktop: run `npx wrangler login`, or set `CLOUDFLARE_API_TOKEN`. Termux: run `wrangler-login`, or set `WRANGLER_CLOUDFLARE_API_TOKEN`. |
 | Token rejected | The token needs Workers Scripts: Edit and D1: Edit. Check the account selector with `CLOUDFLARE_ACCOUNT_ID`. |
 | `No database named ...` | Create it in **Storage & databases → D1**, then rerun with `PANEL_D1_ID=<uuid>`, or run the script interactively to create it. |
 | `ENOENT: Could not read package.json` in Workers Builds | Set the build root to the directory containing `package.json`. |
