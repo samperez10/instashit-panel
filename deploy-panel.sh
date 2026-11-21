@@ -168,8 +168,15 @@ else
 		say ""
 		say "Create it in Cloudflare → Storage & databases → D1, or let this script create it now."
 		if confirm "Create D1 database '$DB_NAME'?" y; then
-			run_wrangler d1 create "$DB_NAME" || die "Could not create '$DB_NAME'. Create it in the dashboard and rerun with PANEL_D1_ID=<uuid>."
+			CREATE_OUT=$(run_wrangler d1 create "$DB_NAME" 2>&1) || {
+				printf '%s\n' "$CREATE_OUT" >&2
+				die "Could not create '$DB_NAME'. Create it in the dashboard and rerun with PANEL_D1_ID=<uuid>."
+			}
+			printf '%s\n' "$CREATE_OUT"
 			DB_ID=$(find_db || true)
+			if [ -z "$DB_ID" ]; then
+				DB_ID=$(printf '%s\n' "$CREATE_OUT" | sed -n 's/.*database_id[[:space:]]*=[[:space:]]*"\([^"]*\)".*/\1/p' | head -n 1)
+			fi
 		fi
 	fi
 	[ -n "$DB_ID" ] || die "No D1 database selected. Create one in the dashboard, then rerun with PANEL_D1_ID=<uuid>."

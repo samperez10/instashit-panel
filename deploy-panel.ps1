@@ -168,8 +168,13 @@ if (-not [string]::IsNullOrWhiteSpace($DatabaseId)) {
     Write-Step ''
     Write-Step 'Create it in Cloudflare → Storage & databases → D1, or let this script create it now.'
     if (Confirm-Default "Create D1 database '$DatabaseName'?" 'y') {
-      Invoke-Wrangler d1 create $DatabaseName | Out-Host
+      $createOutput = Invoke-Wrangler d1 create $DatabaseName
+      $createOutput | Out-Host
       $DatabaseId = Find-Database
+      if ([string]::IsNullOrWhiteSpace($DatabaseId)) {
+        $match = [regex]::Match($createOutput, 'database_id\s*=\s*"([^"]+)"')
+        if ($match.Success) { $DatabaseId = $match.Groups[1].Value }
+      }
     }
   }
   if ([string]::IsNullOrWhiteSpace($DatabaseId)) {
