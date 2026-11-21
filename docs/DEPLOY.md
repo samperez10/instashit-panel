@@ -237,6 +237,21 @@ creating a second one. The default `instashit-panel` creates a new Worker with a
 new URL. After switching, re-save the Telegram settings and delete the old
 Worker.
 
+### Plain Wrangler instead of the script
+
+`wrangler deploy` and `npm run deploy` read `wrangler.jsonc`. The checked-in
+name is `instashit-panel`, so a plain deploy creates or updates that Worker. To
+update an existing `instabox-panel` Worker without editing the file, run:
+
+```sh
+npm run build
+wrangler deploy --name instabox-panel
+```
+
+`--name` overrides only the Worker name. The D1 binding, data, cron and assets
+are unchanged. A fresh account should still use `deploy-panel.sh`, or replace
+`database_id` in `wrangler.jsonc` with its own D1 ID first.
+
 ## Troubleshooting
 
 | Symptom | Fix |
