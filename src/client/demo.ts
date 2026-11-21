@@ -5,9 +5,10 @@ import type { TelegramStatus } from '../shared/telegram';
 import { demoResources } from './demo-resources';
 import { demoPorts } from './demo-ports';
 import { demoFiles } from './demo-files';
+import { demoMonitor } from './demo-monitor';
 let telegram: TelegramStatus = { tokenRequired: true, enabled: false, username: '', chatId: '', notifyOffline: false, lastError: '' };
 let keepaliveSettings: KeepaliveSettings = { ...KEEPALIVE_DEFAULTS };
-const keepalive: KeepaliveOverview = { intervalMinutes: 1, maxMachines: 20, settings: keepaliveSettings, policies: [], lastRunAt: null };
+const keepalive: KeepaliveOverview = { intervalMinutes: 1, maxMachines: keepaliveSettings.maxMachines, settings: keepaliveSettings, policies: [], lastRunAt: null };
 const stamp = () => new Date().toISOString();
 const accounts: Account[] = [
   { id: 'demo-main', label: 'Main account', userId: '1001', login: 'darre', email: 'darre@example.com', keySuffix: '4f9a', enabled: true, createdAt: stamp(), updatedAt: stamp() },
@@ -59,10 +60,16 @@ export async function demoRequest(path: string, options: { method?: string; body
   if (files !== undefined) return files;
   const ports = demoPorts(url.pathname, method, body, accounts, machines);
   if (ports !== undefined) return ports;
+  const monitor = demoMonitor(url, method, accounts, machines);
+  if (monitor !== undefined) return monitor;
   const resource = demoResources(url.pathname, method, body, accounts, machines);
   if (resource !== undefined) return resource;
   if (url.pathname === '/api/keepalive') {
-    if (method === 'PUT') { keepaliveSettings = validateSettings(body); keepalive.settings = keepaliveSettings; }
+    if (method === 'PUT') {
+      keepaliveSettings = validateSettings(body);
+      keepalive.settings = keepaliveSettings;
+      keepalive.maxMachines = keepaliveSettings.maxMachines;
+    }
     return copy(keepalive);
   }
   if (url.pathname === '/api/telegram') {
@@ -75,6 +82,16 @@ export async function demoRequest(path: string, options: { method?: string; body
     const policy = validateSchedule(body);
     const machine = machines[keepaliveMatch[1]]?.find(item => item.id === keepaliveMatch[2]);
     if (!machine) throw new ApiError('not_found', 'Machine not found.');
+    if (policy.mode !== 'off') {
+      const activeOther = keepalive.policies.filter(item => item.mode !== 'off' && item.machineId !== machine.id).length;
+      if (activeOther >= keepaliveSettings.maxMachines) {
+        throw new ApiError(
+          'keepalive_limit',
+          `Keepalive is limited to ${keepaliveSettings.maxMachines} ${keepaliveSettings.maxMachines === 1 ? 'machine' : 'machines'} at once. Raise the limit in Global renewal settings or turn keepalive off on another machine.`,
+          409,
+        );
+      }
+    }
     keepalive.policies = keepalive.policies.filter(item => item.machineId !== machine.id);
     const row: KeepalivePolicy = { ...policy, accountId: keepaliveMatch[1], machineId: machine.id, machineName: machine.name,
       lastCheckedAt: Date.now(), lastState: machine.state, lastResult: 'Demo mode does not run the scheduler',

@@ -14,6 +14,7 @@ import { registerDesktopRoutes } from './desktop';
 import { registerSnapshotRoutes } from './snapshots';
 import { registerPortRoutes } from './ports';
 import { isFileUpload, registerFileRoutes } from './files';
+import { registerMonitorRoutes } from './monitor';
 
 export interface Env { DB: D1Database; KEY_ENCRYPTION_SECRET?: string; AUTOMATION_SECRET?: string; ASSETS: FetcherBinding }
 interface FetcherBinding { fetch(request: Request): Promise<Response> }
@@ -291,6 +292,7 @@ export function createApp(deps: Dependencies = {}) {
   registerSnapshotRoutes(app,{account,remote:client,fetcher:deps.fetcher});
   registerPortRoutes(app,{account,remote:client});
   registerFileRoutes(app,{account,remote:client});
+  registerMonitorRoutes(app,{account,remote:client});
   app.all('/api/*', c => c.json({ error: { code: 'not_found', message: 'The endpoint does not exist.' } }, 404));
   app.get('*', c => c.env.ASSETS.fetch(c.req.raw));
   app.onError((error, c) => {
