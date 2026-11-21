@@ -24,8 +24,10 @@ export default function AuthScreen({ status, onAuthenticated, refresh }: { statu
     } finally { setBusy(false); }
   }
   return <main className="auth-screen">
-    <button className="icon-button theme-toggle auth-theme" aria-label={themeAction} title={themeAction} onClick={cycleTheme}><ThemeIcon size={16}/></button>
-    <div className="auth-brand"><span className="brand-mark"><Layers3 size={18}/></span><span>InstaShit<small>PANEL</small></span></div>
+    <header className="auth-header">
+      <div className="auth-brand"><span className="brand-mark"><Layers3 size={18}/></span><span className="auth-brand-text"><strong>InstaShit</strong><small>PANEL</small></span></div>
+      <button className="icon-button theme-toggle auth-theme" aria-label={themeAction} title={themeAction} onClick={cycleTheme}><ThemeIcon size={16}/></button>
+    </header>
     <section className="auth-card" aria-labelledby="auth-title">
       <span className="auth-emblem">{setup ? <ShieldCheck size={24}/> : <LockKeyhole size={24}/>}</span>
       <div className="eyebrow">Private workspace</div><h1 id="auth-title">{setup ? 'Set up the administrator' : 'Sign in to your console'}</h1>
@@ -39,6 +41,6 @@ export default function AuthScreen({ status, onAuthenticated, refresh }: { statu
         <button className="button primary auth-submit" disabled={busy}>{busy ? <LoaderCircle size={17} className="spin"/> : setup ? <Check size={17}/> : <LogIn size={17}/>} {busy ? 'Verifying…' : setup ? 'Create administrator and continue' : 'Sign in'}</button>
       </form>
     </section>
-    <p className="auth-caption"><ShieldCheck size={14}/>One console for every machine</p>
+    <footer className="auth-caption"><span>© {new Date().getFullYear()} InstaShit Panel · Made with ❤️ by xnote12</span></footer>
   </main>;
 }
