@@ -1,8 +1,11 @@
 {
-  "name": "instabox-panel",
+  "name": "instashit-panel",
   "version": "1.0.0",
   "private": true,
   "type": "module",
+  "engines": {
+    "node": ">=22.12"
+  },
   "scripts": {
     "dev": "vite --mode demo --host 127.0.0.1",
     "build": "tsc --noEmit && vite build",

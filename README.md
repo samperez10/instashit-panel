@@ -11,6 +11,27 @@ What this panel changes:
 - The Telegram webhook bot gains a command menu, `copy_text` buttons, `/wake`, `/keepalive`, `/release` and `/activity`, while keeping confirmation and deduplication.
 - File management, port forwarding, remote desktop and snapshot APIs are unchanged.
 
+## Quick start
+
+Requirements: a Cloudflare account, an InstaBox API key with `machines:write`, Node.js 22.12+ and Git. No VPS, SSH key or encryption secret is needed.
+
+~~~sh
+git clone https://github.com/samperez10/instashit-panel.git
+cd instashit-panel
+sh deploy-panel.sh
+~~~
+
+On Windows PowerShell:
+
+~~~powershell
+git clone https://github.com/samperez10/instashit-panel.git
+cd instashit-panel
+Set-ExecutionPolicy -Scope Process -ExecutionPolicy Bypass
+.\deploy-panel.ps1
+~~~
+
+The script logs in to Cloudflare, creates or reuses a D1 database, builds the panel and deploys the Worker. Open the URL it prints, create the administrator, then add an InstaBox account. The full tutorial — prerequisites, the dashboard-only path, first login, daily use, Telegram and troubleshooting — is in [Deploy InstaShit Panel](docs/DEPLOY.md).
+
 ## Features
 
 - File management: directory browsing, text preview, raw file download, new folders, rename and confirmed delete; multi-file upload into a chosen directory with progress, cancel and per-file overwrite confirmation. Large files are chunked automatically and verified and merged on the machine, with resumable uploads after a refresh and cleanup of temporary chunks. One file can be up to 20 GiB. See [File management](docs/FILE_MANAGEMENT.md).
@@ -22,10 +43,11 @@ What this panel changes:
 - xterm.js terminal: ANSI colors, Unicode, control keys, window resizing, copy and paste, font size, in-page maximize and manual reconnect.
 - Non-modal floating terminal: drag the title bar to move, resize from any corner, maximize within the page, minimize and close after a delay. Several machine terminals can stay open while you use the page behind them.
 - Remote desktop: noVNC view, manual takeover and hand-back to the AI, resolution selection, operation log, zoom, maximize and reconnect; shares an eight-window quota with terminals.
+- Machine monitor: CPU, memory, disk, network and GPU history for one machine, filesystem health and a process list with account and machine filters. Demo data is included.
 - Snapshot management: browse by machine or account, create a full or system-disk-only snapshot and delete after confirming the name; save progress and offline retry requests are persisted in D1.
-- Menu routing: all machines, individual accounts, the snapshot library, the activity log and Telegram have direct URLs; refresh and browser back/forward restore the page. The footer links to the upstream repository and InstaBox.
-- Every-minute keepalive scheduler: off per machine by default; up to eight policies are checked per minute and each renews an official activity lease inside its 300-second window, so the platform's 30-minute idle pause does not apply. Choose all day or up to five daily windows, including cross-midnight ranges and timezones; optional rotation before the free-plan run cap; auto-resume for machines paused or stopped by hand.
-- Private Telegram bot: query accounts, machines and status; resume, suspend, wake and manage keepalive; drop a lease. Offline alerts are off by default and deduplicated per offline event.
+- Menu routing: all machines, individual accounts, the snapshot library, the machine monitor, the activity log and Telegram have direct URLs; refresh and browser back/forward restore the page. The footer links to the upstream repository and InstaBox.
+- Every-minute keepalive scheduler: off per machine by default; up to eight policies are checked per minute and each renews an official activity lease inside its 300-second window, so the platform's 30-minute idle pause does not apply. Choose all day or up to five daily windows, including cross-midnight ranges and timezones; optional rotation before the free-plan run cap; auto-resume for machines paused or stopped by hand. The machine limit defaults to five and is configurable up to 200 in Global renewal settings.
+- Private Telegram bot: query accounts, machines, metrics, ports, snapshots and status; resume, suspend, wake and manage keepalive; drop a lease. Offline alerts are off by default and deduplicated per offline event.
 - Creates its tables automatically once D1 is bound; set the administrator account and password on first visit, then protect the management API and terminal with the built-in login.
 - Salted password hashing; API keys are stored with AES-256-GCM and the login cookie is HttpOnly.
 - A dark interface by default, with light and system themes; the choice is stored locally and applied before first paint. The layout follows the InstaBox dashboard language: Inter and Geist Mono, monochrome surfaces, compact key-value cards, a labeled desktop sidebar, and a fixed four-item bottom bar on mobile. Task dialogs become bottom sheets on phones, and each machine carries its own keepalive tag.
@@ -61,88 +83,43 @@ The visual layer follows the InstaBox dashboard language:
 - desktop uses a **200 px labeled sidebar**, a compact topbar and a dense machine table; 320–980 px layouts use the fixed bottom bar and key-value machine cards
 - task dialogs are bottom sheets on phones with a sticky header and action bar; safety actions such as Stop machine stay in normal flow
 
-`src/client/styles.css` keeps the original layout rules. `src/client/theme.css` is the base token layer, and `src/client/instabox.css` is the active monochrome design layer. `src/client/files.css` keeps the same tokens because it is lazy-loaded. The design is purely presentational and does not change the InstaBox API, keepalive behavior or machine controls. It adds no build step, binding, secret or migration: `npm run build` copies the fonts from `public/fonts` into the Worker assets and `npx wrangler deploy` publishes them like any other static file. The existing Workers Builds deploy command and the local `npm run deploy` (which runs `npm run build && wrangler deploy`) stay the same.
+`src/client/theme.css` holds the design tokens, fonts and reset. `src/client/styles.css` holds the layout, components and responsive rules. `src/client/files.css` and `src/client/monitor.css` are lazy-loaded and reuse the same tokens. `src/client/instabox.css` is retained only as a pointer to the consolidated layers. The design is purely presentational and does not change the InstaBox API, keepalive behavior or machine controls. It adds no build step, binding, secret or migration: `npm run build` copies the fonts from `public/fonts` into the Worker assets and `npx wrangler deploy` publishes them like any other static file.
 
 ## Deployment
 
-Recommended flow: **create or reuse the D1 database → set its name and ID in `wrangler.jsonc` → deploy the Worker → open the site and create the administrator → add an InstaBox account**. This fork already declares `instashit-db` with binding `DB`; replace both values if you point it at a different database.
+For the step-by-step tutorial — prerequisites, the one-command script, the dashboard path, first login, daily use, Telegram and troubleshooting — see [Deploy InstaShit Panel](docs/DEPLOY.md).
 
-The D1 name and ID are declared in `wrangler.jsonc` so CLI deploys reuse the binding. No manual SQL, administrator password or encryption key is needed.
-
-Keepalive and Telegram also need only the `DB` binding; you do not need `AUTOMATION_SECRET` or a manually generated encryption key. The backend key is generated by the program and stored in D1. Keepalive and offline alerts additionally require the scheduled trigger to fire normally.
-
-### 1. Deploy the Worker
-
-Deploy from the Cloudflare dashboard:
-
-1. Commit and push the complete source of this project to your own Git repository, for example GitHub. The repository must contain `package.json`, `package-lock.json`, `wrangler.jsonc`, `index.html`, the TypeScript/Vite configuration and the source directories such as `src/`, `migrations/`, `tools/` and `tests/`; uploading only the README is not enough. `node_modules/`, `dist/` and local databases do not need to be uploaded.
-2. In the Cloudflare console, open **Workers & Pages**, create a Worker, connect the repository and deploy with **Workers Builds**.
-3. Select the project root that contains `package.json` and `wrangler.jsonc`, then fill in the build settings:
-
-   | Setting | Value |
-   | --- | --- |
-   | Worker name | `instabox-panel`, matching `name` in `wrangler.jsonc` |
-   | Root directory | The directory containing `package.json`; use the default repository root when the source is at the top level |
-   | Build command | `npm run build` |
-   | Deploy command | `npx wrangler deploy` |
-
-4. Complete the first deployment. `workers.dev` is enabled by default, so you can use the HTTPS address Cloudflare assigns, or bind your own domain later.
-
-You can also deploy from the local project directory. The D1 binding in `wrangler.jsonc` is deployed with it:
+The one-command flow is:
 
 ~~~sh
-npm ci
-npx wrangler login
-npm run deploy
+git clone https://github.com/samperez10/instashit-panel.git
+cd instashit-panel
+sh deploy-panel.sh
 ~~~
 
-If the build reports `ENOENT: Could not read package.json`, check whether the repository, branch and commit used by that build contain the source:
+Windows PowerShell: `.\deploy-panel.ps1`; if the policy blocks it, run `Set-ExecutionPolicy -Scope Process -ExecutionPolicy Bypass` first. The script also accepts `PANEL_NAME`, `PANEL_D1_NAME`, `PANEL_D1_ID` and `CLOUDFLARE_API_TOKEN`; run `sh deploy-panel.sh --help`.
 
-- GitHub only has the README: commit and push the local source, then build the latest commit that contains it. Files kept only on your computer are not uploaded to GitHub.
-- `package.json` is in a subdirectory, for example `InstaBoxPanel/package.json`: set the Cloudflare build root to `InstaBoxPanel` and keep the build and deploy commands unchanged.
-- `package.json` is already at the repository root: use the default repository root and confirm that Cloudflare builds the branch and commit containing it.
+The script generates `.wrangler.deploy.json` from `wrangler.jsonc` and leaves it untracked. It never writes API keys or the administrator password to disk.
 
-### 2. Configure the database
+### D1 binding
 
-1. Create the D1 database on the Cloudflare **D1** page, or confirm that `instashit-db` already exists in the same account.
-2. Open `wrangler.jsonc` and check the `d1_databases` block: `binding` must be `DB`, and `database_name` / `database_id` must match your database. This fork is already set to `instashit-db` and `3d78984b-e0f5-4aed-aee5-b360dca1d9d0`; replace both if you use another database.
-3. Deploy. `wrangler deploy` creates or updates the `DB` binding from that block.
-4. If you deploy through a dashboard configuration that cannot read the file, add the binding manually under **Workers & Pages → the Worker → Bindings → Add binding → D1 database**, variable name `DB`.
-5. Open the Worker's HTTPS address. If it previously reported that no database was bound, click "Retry connection" on the page.
+`DB` is a **binding name**, not the database's own name. The binding must look like this:
 
-If the form shows a binding name such as `my-bindings`, that is the **binding name** field, not a database selection; replace it with `DB`. If you started from **D1 → your database → Bindings**, the database is already fixed by the page you are on, so only the Worker and the binding name need to be chosen. If you started from the Worker and the database dropdown is empty, confirm that the D1 database is in the same Cloudflare account (check the account selector), allow a minute for a newly created database to appear, and refresh. A Pages project uses Pages → Settings → Functions → D1 database bindings instead; this project is a Worker.
+~~~jsonc
+"d1_databases": [{
+  "binding": "DB",
+  "database_name": "instashit-db",
+  "database_id": "3d78984b-e0f5-4aed-aee5-b360dca1d9d0"
+}]
+~~~
 
-### Deploying from the CLI without losing the D1 binding
+The checked-in ID belongs to the maintainer's database. Replace it for a manual `npm run deploy`, or let `deploy-panel.sh` generate the correct config. No manual SQL, secret or encryption key is needed: the Worker creates its `insb_` tables and backend key on first use.
 
-`wrangler deploy` sends the local configuration and can remove a dashboard-created D1 binding. This repository therefore declares the binding in `wrangler.jsonc`:
+`wrangler deploy` can remove a dashboard-created binding, so keep `d1_databases` in `wrangler.jsonc`. `keep_bindings: ["secret_text", "secret_key"]` preserves dashboard-managed secrets. `wrangler.d1.jsonc` is only for the optional manual migration commands.
 
-```jsonc
-"d1_databases": [
-  {
-    "binding": "DB",
-    "database_name": "instashit-db",
-    "database_id": "3d78984b-e0f5-4aed-aee5-b360dca1d9d0"
-  }
-]
-```
+### First login
 
-If you use a different database, replace both values. If Wrangler still shows `d1_databases` with a minus sign, you are deploying a config that does not contain this block; stop and compare the files before confirming.
-
-`DB` is a **D1 resource binding**, not an ordinary text environment variable and not the database's own name. The Cloudflare **Create database** form only asks for the database name, which can be anything (for example `instabox-panel-db`, and it may reject very short names such as `DB`). The value **`DB`** is required later in the Worker's **Bindings → D1 database → Variable name** field; select the database you created there. A normal deployment does not require editing `wrangler.d1.jsonc`; that file exists only for the optional manual migration commands.
-
-The main configuration declares D1 explicitly and uses `keep_bindings: ["secret_text", "secret_key"]` to preserve dashboard-managed secrets. The field is passed through Wrangler's `unsafe.metadata`; rerun `npm run worker:check` after upgrading Wrangler.
-
-### 3. First-time setup and use
-
-The first visit initializes the `insb_` tables automatically and opens the "Set administrator account" page. Enter an account name and a password of at least 12 characters; after confirmation you go straight into the panel. The setup entry closes permanently after the first successful setup, and later visits use the same account and password. There is no default account or password, and no Cloudflare Access or extra encryption environment variable is required.
-
-The first person to submit the setup form successfully becomes the administrator. Complete your own setup before sharing the address. Store the password in a password manager.
-
-Add an InstaBox account in the panel. For each account, create a dedicated key under the official Profile → API keys and grant **machines:write**, which already includes read access. `machines:delete` is not needed.
-
-Adding an account validates the identity and read access with `/v1/me` and the full machine list. Insufficient write permission fails when you control a machine or open a terminal; the panel does not test permissions by trying to suspend a machine. The official machine write permission also covers command execution and terminals.
-
-If you want additional protection, you can configure Cloudflare Access on the domain in Zero Trust as an extra gate in front of the built-in login. The program no longer requires an Access team domain, AUD or allowed email list.
+Open the Worker's HTTPS URL and create the administrator (12+ character password), then add an InstaBox account with a `machines:write` key. The setup page closes permanently after the first successful setup. Complete this before sharing the URL.
 
 ## Automatic initialization and shared D1
 
@@ -189,7 +166,7 @@ When upgrading from the old Access-based login and the database already contains
 
 ## Keepalive and the free plan
 
-The scheduler runs **every minute**. It checks up to **8** keepalive policies per tick, oldest-checked first, with a hard cap of **20 machines**. Each machine therefore gets a lease at least every three minutes, well inside the 300-second default lease. This keeps the per-invocation subrequest budget and D1 writes bounded across multiple accounts.
+The scheduler runs **every minute**. It checks up to **8** keepalive policies per tick, oldest-checked first. The machine limit defaults to **5** and can be raised to **200** in Global renewal settings; the dialog warns above **20**, the Cloudflare Free-plan guidance. Every enabled machine is renewed inside the 300-second default lease, and the per-tick cap keeps subrequests and D1 writes bounded across accounts.
 
 At 20 machines the baseline is about **26,000 D1 writes/day** (the policy result plus the runtime lease/rotation state, plus scheduler writes), under the 100,000/day free quota. Keep the Cron at `* * * * *`: a 2- or 5-minute interval would let leases expire before the next check.
 
@@ -199,7 +176,7 @@ This is not a guarantee for the whole Cloudflare account: resume tasks, index up
 
 1. Bind the D1 database as `DB` in the Cloudflare dashboard and deploy the new version. No extra Secret and no manual migration are needed.
 2. Under **Settings → Trigger Events / Cron Triggers**, confirm that `* * * * *` exists. The deployment configuration already includes this trigger, so do not add a second one. Cron configuration may take a few minutes to propagate. A free account can have at most five Crons in total across all Workers; error `10072` means the limit is full, and changing the frequency will not help. Remove an unused Cron or move to a shared scheduler.
-3. Sign in to the panel, click the **Keepalive** tag under the machine state (or `Keepalive off` to enable it), choose a mode and save. Open **Global renewal settings** in the same dialog to set the lease length, lease name, rotation and auto-resume behavior.
+3. Sign in to the panel, click the **Keepalive** tag under the machine state (or `Keepalive off` to enable it), choose a mode and save. Open **Global renewal settings** in the same dialog to set the lease length, lease name, rotation, auto-resume behavior and machine limit.
 
 The first time keepalive is enabled or a bot is bound, the program generates a random 32-byte backend key and stores it in D1. Cron uses that database key to read the current account credentials and does not depend on a browser cookie, the administrator password or `AUTOMATION_SECRET`; it keeps running after you close the page or sign out. API keys and bot tokens remain encrypted, and the backend key is in the same database, so the database owner can decrypt them.
 
@@ -210,18 +187,18 @@ The first time keepalive is enabled or a bot is bound, the program generates a r
 - **Off**: the default. The panel does not renew a lease for the machine, so the normal idle pause applies.
 - **Always on**: renew the activity lease on every check, all day.
 - **Time windows**: repeat daily, up to five windows. The timezone defaults to the browser timezone and can be any valid IANA zone. Cross-midnight ranges such as `22:00–06:00` are supported. The start is inclusive and the end is exclusive, overlapping windows are rejected, and the panel never suspends a machine outside a window.
-- **The lease is what keeps a machine awake.** Every check renews an official InstaBox activity lease named by `leaseName` (default `keepalive`). The lease length is configurable from 120 to 3600 seconds, default 300. With 20 policies the scheduler checks eight per minute, so each machine is renewed at least every three minutes, inside the lease window. A renewed lease defeats the platform's 30-minute idle pause; the panel does not rely on blind `resume` calls for a running machine.
+- **The lease is what keeps a machine awake.** Every check renews an official InstaBox activity lease named by `leaseName` (default `keepalive`). The lease length is configurable from 120 to 3600 seconds, default 300. With 20 enabled machines the scheduler checks eight per minute, so each is renewed at least every three minutes, inside the lease window; the default limit of five cycles faster. A renewed lease defeats the platform's 30-minute idle pause; the panel does not rely on blind `resume` calls for a running machine.
 - **Auto-resume** (on by default) wakes a machine that is suspended or stopped by hand. It tries the platform's wake path and falls back to resume or start as appropriate, then renews the lease. Turn it off if a manual pause must stay paused. While a machine is starting, suspending or resuming, a lease may be refused; the next check retries.
 - **Rotation before the run cap.** The free plan stops a machine after its maximum run time and starts a cooldown. When `rotate` is on, the panel watches the remaining run time and, just before the cap, suspends the machine and resumes it immediately. That starts a fresh run and avoids the platform cooldown. The rotation margin is 10 minutes by default and can be set from 1 to 120 minutes. Rotation runs only while the machine is running, the run timer is known, the remaining time is at or below the margin, and no cooldown is active. At most one rotation happens per scheduled tick, and it is budget-aware.
 - **Unlimited machines are never rotated.** `maxRunMinutes <= 0` means the platform does not cap the run; the panel does not rotate such a machine.
 - **Cooldowns are respected.** A machine in a platform cooldown is skipped and the reason is reported. A lease cannot wake a machine during a cooldown.
 - **Rotation has a cost.** The suspend/resume pair takes a few seconds, during which services are unavailable, and it may drop SSH sessions. Schedule work accordingly. If the resume fails, the machine is left suspended and the next check wakes it when auto-resume is on.
-- Keepalive is capped at **20 machines**. The scheduler checks 8 per minute, oldest first, so every machine is renewed inside the lease window even with several accounts.
+- Keepalive is capped at the configured **maxMachines** (default 5, maximum 200). The scheduler checks 8 per minute, oldest first, so every machine is renewed inside the lease window even with several accounts. The limit is global across all accounts and machines.
 - Turning keepalive on means a manual pause may be undone by the next check. To pause for a long time, turn keepalive off first. Disabling or removing an account stops keepalive for its machines; turning a policy off releases its lease immediately, while removing the account lets any remaining lease expire within the configured lease length (up to one hour).
 - Wake and rotation results are recorded on the machine's keepalive record (last result and kind) and shown in the keepalive dialog; they do not create machine action records. Concurrent Cron runs are serialized by the scheduler lock, so one tick cannot rotate the same machine twice.
 - Cloudflare's free quota and InstaBox's machine running costs are separate. Keepalive and rotation increase actual running time and are subject to InstaBox's quota and permissions.
 
-Global settings are stored in D1: `leaseTtlSeconds`, `leaseName`, `rotate`, `rotateMarginMinutes` and `autoResume`. In the UI they live under **Keepalive → Global renewal settings**. The API exposes `GET` / `PUT /api/keepalive` for the policy list and global settings, `PUT /api/accounts/:id/machines/:machineId/keepalive` for one machine's policy (`mode` of `off`, `always` or `windows`, plus `timezone` and `windows`), and `POST /api/accounts/:id/machines/:machineId/keepalive/release` to drop a lease immediately. The lease and rotation runtime state is kept in `insb_keepalive_runtime`; the global settings are kept in `insb_keepalive_settings`. Changing the lease name does not remove leases stored under the old name; they expire on their own.
+Global settings are stored in D1: `leaseTtlSeconds`, `leaseName`, `rotate`, `rotateMarginMinutes`, `autoResume` and `maxMachines`. In the UI they live under **Keepalive → Global renewal settings**. The API exposes `GET` / `PUT /api/keepalive` for the policy list and global settings, `PUT /api/accounts/:id/machines/:machineId/keepalive` for one machine's policy (`mode` of `off`, `always` or `windows`, plus `timezone` and `windows`), and `POST /api/accounts/:id/machines/:machineId/keepalive/release` to drop a lease immediately. The lease and rotation runtime state is kept in `insb_keepalive_runtime`; the global settings are kept in `insb_keepalive_settings`. Changing the lease name does not remove leases stored under the old name; they expire on their own.
 
 Sources: [Workers pricing](https://developers.cloudflare.com/workers/platform/pricing/) · [D1 pricing](https://developers.cloudflare.com/d1/platform/pricing/) · [Workers limits](https://developers.cloudflare.com/workers/platform/limits/).
 
@@ -257,13 +234,16 @@ Sending `/start` or `/accounts` is the recommended way to begin. Use the buttons
 | `/suspend <accountID> <machineID>` | Suspend a running machine; asks for confirmation |
 | `/wake <accountID> <machineID>` | Wake a paused machine and renew its lease |
 | `/keepalive <accountID> <machineID>` | Show keepalive and lease state, with on/off controls |
+| `/metrics <accountID> <machineID>` | Show CPU, memory, disk, network and top processes |
+| `/ports <accountID> <machineID>` | List public HTTPS ports for the machine |
+| `/snapshots <accountID>` | List saved snapshots for the account |
 | `/release <accountID> <machineID>` | Drop the activity lease |
 | `/activity` | Show the most recent operations and their source |
 | `/notifications on` | Turn offline alerts on |
 | `/notifications off` | Turn offline alerts off |
 | `/help` | Show the command reference |
 
-Machine IDs use Telegram `copy_text` buttons, so you can copy an ID without typing it. Suspend always asks for confirmation before the request is submitted. The command menu installed on save lists `/start`, `/accounts`, `/machines`, `/status`, `/resume`, `/suspend`, `/wake`, `/keepalive`, `/release`, `/activity`, `/notifications` and `/help`.
+Machine IDs use Telegram `copy_text` buttons, so you can copy an ID without typing it. Suspend always asks for confirmation before the request is submitted. The command menu installed on save lists `/start`, `/accounts`, `/machines`, `/status`, `/metrics`, `/ports`, `/snapshots`, `/resume`, `/suspend`, `/wake`, `/keepalive`, `/release`, `/activity`, `/notifications` and `/help`.
 
 Manual commands remain available: use an account alias that matches exactly one account, or the full account ID from the panel, plus the full machine ID. When resume or suspend reports "accepted", the task is still running; use the status button or `/status`, and the result is also stored in the panel's operation log. A repeated webhook does not run an already processed command again.
 
@@ -374,12 +354,15 @@ The panel code and local protocol/browser checks are complete; the real Cloudfla
 ## Project layout
 
 ~~~text
-src/client/       React pages, xterm.js terminals, noVNC desktop, snapshots, local demo
-src/worker/       automatic schema setup, login, accounts, lifecycle, desktop proxy, snapshot requests
+src/client/       React pages, xterm.js terminals, noVNC desktop, monitor, snapshots, local demo
+src/worker/       automatic schema setup, login, accounts, lifecycle, desktop proxy, monitor, snapshot requests
 src/shared/       types shared by client and worker
 migrations/       D1 database migrations
 tests/            backend and real Workers protocol tests
-tools/            browser checks and master-key generation
+tools/            browser checks, deploy config generator and master-key generation
+deploy-panel.sh   one-command Linux/macOS/WSL/Git Bash deploy
+deploy-panel.ps1  one-command Windows PowerShell deploy
+docs/DEPLOY.md    prerequisites, setup tutorial and troubleshooting
 wrangler.jsonc    Cloudflare deployment configuration
 wrangler.d1.jsonc optional manual D1 migration configuration
 ~~~

@@ -1,6 +1,6 @@
 {
   "$schema": "node_modules/wrangler/config-schema.json",
-  "name": "instabox-panel",
+  "name": "instashit-panel",
   "compatibility_date": "2026-10-19",
   // Optional configuration for manual migrations; runtime initialization needs only DB in the dashboard.
   "d1_databases": [{
