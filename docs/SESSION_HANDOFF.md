@@ -2,6 +2,8 @@
 
 Date: 2026-11-21. This pass adds the machine monitor, a configurable keepalive limit, a consolidated stylesheet, one-command deploy scripts and the deployment tutorial. The last recorded feature work below is from 2026-11-03.
 
+Repository state: `main` is pushed to `https://github.com/samperez10/instashit-panel` (private repository). The Worker is now named `instashit-panel` in `wrangler.jsonc`; the D1 binding still points at `instashit-db` / `3d78984b-e0f5-4aed-aee5-b360dca1d9d0`. A deploy was not run from this Termux device because `workerd` has no Android build. Run `deploy-panel.sh` on Linux/WSL/macOS or connect Workers Builds. `npm run check` and the direct Vite build passed locally; backend and browser suites still need a Linux/CI run.
+
 ## Current state: monitor and one-command deploy
 
 Monitor: `/monitor?account=…&machine=…` is a routed page (sidebar, mobile bar, machine details). It shows CPU, memory, disk, network and GPU history for 15m/1h/6h/24h, filesystem health and a process list, with account and machine filters. `MonitorPane.tsx` is the page, `monitor.ts` proxies InstaBox metrics and processes, and `demo-monitor.ts` supplies local demo data.
