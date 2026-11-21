@@ -174,11 +174,20 @@ test('keepalive leases renew with only D1, automatically managed keys, wake fall
       assert.equal(JSON.stringify(result.body).includes(keys!.wrapping_key), false);
       assert.equal((await call('/api/accounts/account-a/machines/machine-0/keepalive', 'PUT', { mode: 'always' }, { Origin: 'https://evil.test' })).status, 403);
     });
-    await context.test('enabling policies concurrently cannot exceed twenty machines', async () => {
+    await context.test('enabling policies concurrently enforces default 5-machine cap and configurable maxMachines setting', async () => {
       for (let index = 6; index <= 20; index++) machines.set('machine-' + index, machine('machine-' + index));
+      const defaultResults = await Promise.all(Array.from({ length: 8 }, (_, index) => setPolicy('machine-' + index)));
+      assert.equal(defaultResults.filter(value => value.status === 200).length, 5);
+      assert.equal(defaultResults.filter(value => value.status === 409).length, 3);
+      assert.equal((await call('/api/keepalive', 'PUT', { leaseTtlSeconds: 300, leaseName: 'keepalive', rotate: true, rotateMarginMinutes: 10, autoResume: true, maxMachines: 0 })).status, 400);
+      assert.equal((await call('/api/keepalive', 'PUT', { leaseTtlSeconds: 300, leaseName: 'keepalive', rotate: true, rotateMarginMinutes: 10, autoResume: true, maxMachines: 201 })).status, 400);
+      const raised = await call('/api/keepalive', 'PUT', { leaseTtlSeconds: 300, leaseName: 'keepalive', rotate: true, rotateMarginMinutes: 10, autoResume: true, maxMachines: 20 });
+      assert.equal(raised.status, 200); assert.equal(raised.body.maxMachines, 20); assert.equal(raised.body.settings.maxMachines, 20);
+      await db.prepare("UPDATE insb_keepalive SET mode='off'").run();
       const results = await Promise.all(Array.from({ length: 21 }, (_, index) => setPolicy('machine-' + index)));
       assert.equal(results.filter(value => value.status === 200).length, 20);
       assert.equal(results.filter(value => value.status === 409).length, 1);
+      await call('/api/keepalive', 'PUT', { leaseTtlSeconds: 300, leaseName: 'keepalive', rotate: true, rotateMarginMinutes: 10, autoResume: true, maxMachines: 5 });
       await db.prepare("UPDATE insb_keepalive SET mode='off'").run();
       for (let index = 0; index < 5; index++) assert.equal((await setPolicy('machine-' + index)).status, 200);
     });

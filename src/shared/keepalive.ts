@@ -11,6 +11,8 @@ export interface KeepaliveSettings {
   rotateMarginMinutes: number;
   /** Wake a manually suspended or stopped machine before renewing. */
   autoResume: boolean;
+  /** Maximum number of machines allowed to have keepalive enabled at once. */
+  maxMachines: number;
 }
 export type KeepaliveResultKind = '' | 'lease' | 'rotation' | 'wake' | 'skip' | 'off';
 export interface KeepalivePolicy {
@@ -31,13 +33,17 @@ export interface KeepaliveOverview {
   policies: KeepalivePolicy[]; lastRunAt: number | null;
 }
 export const KEEPALIVE_INTERVAL_MINUTES = 1;
-export const KEEPALIVE_MAX_MACHINES = 20;
+export const KEEPALIVE_MAX_MACHINES = 5;
+export const KEEPALIVE_MIN_MACHINES = 1;
+export const KEEPALIVE_FREE_PLAN_MACHINES = 20;
+export const KEEPALIVE_HARD_MAX_MACHINES = 200;
 export const KEEPALIVE_DEFAULTS: KeepaliveSettings = {
   leaseTtlSeconds: 300,
   leaseName: 'keepalive',
   rotate: true,
   rotateMarginMinutes: 10,
   autoResume: true,
+  maxMachines: KEEPALIVE_MAX_MACHINES,
 };
 export const KEEPALIVE_MAX_TTL = 3600;
 export const KEEPALIVE_MIN_TTL = 120;
@@ -57,7 +63,10 @@ export function validateSettings(value: unknown): KeepaliveSettings {
     throw new Error(`Rotation margin must be an integer from 1 to ${KEEPALIVE_MAX_MARGIN} minutes.`);
   if (typeof body.rotate !== 'boolean' || typeof body.autoResume !== 'boolean')
     throw new Error('Rotation and auto-resume must be on or off.');
-  return { leaseTtlSeconds: ttl, leaseName: name, rotate: body.rotate, rotateMarginMinutes: margin, autoResume: body.autoResume };
+  const maxMachines = body.maxMachines === undefined ? KEEPALIVE_MAX_MACHINES : Number(body.maxMachines);
+  if (!Number.isSafeInteger(maxMachines) || maxMachines < KEEPALIVE_MIN_MACHINES || maxMachines > KEEPALIVE_HARD_MAX_MACHINES)
+    throw new Error(`Max keepalive machines must be an integer from ${KEEPALIVE_MIN_MACHINES} to ${KEEPALIVE_HARD_MAX_MACHINES}.`);
+  return { leaseTtlSeconds: ttl, leaseName: name, rotate: body.rotate, rotateMarginMinutes: margin, autoResume: body.autoResume, maxMachines };
 }
 
 export function validateSchedule(value: unknown): { mode: KeepaliveMode; timezone: string; windows: TimeWindow[] } {

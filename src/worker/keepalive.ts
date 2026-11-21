@@ -1,6 +1,6 @@
 import {
   inKeepaliveWindow, validateSchedule, validateSettings, runLeftMinutes,
-  KEEPALIVE_DEFAULTS, KEEPALIVE_INTERVAL_MINUTES, KEEPALIVE_MAX_MACHINES,
+  KEEPALIVE_DEFAULTS, KEEPALIVE_HARD_MAX_MACHINES, KEEPALIVE_INTERVAL_MINUTES, KEEPALIVE_MAX_MACHINES, KEEPALIVE_MIN_MACHINES,
   type KeepaliveMode, type KeepalivePolicy, type KeepaliveOverview, type KeepaliveSettings, type TimeWindow,
 } from '../shared/keepalive';
 import { decryptKey } from './crypto';
@@ -36,9 +36,35 @@ function policyView(row: PolicyRow): KeepalivePolicy {
   };
 }
 
+function isMissingMaxMachinesColumn(error: unknown): boolean {
+  let current: unknown = error;
+  for (let depth = 0; depth < 6 && current; depth++) {
+    if (/(?:no such column:\s*max_machines|has no column named max_machines)/i.test(String(current))) return true;
+    current = current instanceof Error ? current.cause : undefined;
+  }
+  return false;
+}
+
+async function addMaxMachinesColumn(db: D1Database): Promise<void> {
+  try {
+    await db.prepare(
+      `ALTER TABLE insb_keepalive_settings ADD COLUMN max_machines INTEGER NOT NULL DEFAULT ${KEEPALIVE_MAX_MACHINES} CHECK (max_machines BETWEEN ${KEEPALIVE_MIN_MACHINES} AND ${KEEPALIVE_HARD_MAX_MACHINES})`,
+    ).run();
+  } catch (error) {
+    if (!/duplicate column name/i.test(String(error))) throw error;
+  }
+}
+
 export async function keepaliveSettings(db: D1Database): Promise<KeepaliveSettings> {
-  const row = await db.prepare('SELECT lease_ttl,lease_name,rotate,rotate_margin_minutes,auto_resume FROM insb_keepalive_settings WHERE id=1')
-    .first<{ lease_ttl: number; lease_name: string; rotate: number; rotate_margin_minutes: number; auto_resume: number }>();
+  type SettingsRow = { lease_ttl: number; lease_name: string; rotate: number; rotate_margin_minutes: number; auto_resume: number; max_machines?: number };
+  const query = () => db.prepare('SELECT lease_ttl,lease_name,rotate,rotate_margin_minutes,auto_resume,max_machines FROM insb_keepalive_settings WHERE id=1').first<SettingsRow>();
+  let row: SettingsRow | null;
+  try { row = await query(); }
+  catch (error) {
+    if (!isMissingMaxMachinesColumn(error)) throw error;
+    await addMaxMachinesColumn(db);
+    row = await query();
+  }
   if (!row) return { ...KEEPALIVE_DEFAULTS };
   return {
     leaseTtlSeconds: Number(row.lease_ttl) || KEEPALIVE_DEFAULTS.leaseTtlSeconds,
@@ -46,6 +72,7 @@ export async function keepaliveSettings(db: D1Database): Promise<KeepaliveSettin
     rotate: Boolean(row.rotate),
     rotateMarginMinutes: Number(row.rotate_margin_minutes) || KEEPALIVE_DEFAULTS.rotateMarginMinutes,
     autoResume: Boolean(row.auto_resume),
+    maxMachines: Number(row.max_machines) || KEEPALIVE_DEFAULTS.maxMachines,
   };
 }
 
@@ -59,7 +86,7 @@ export async function keepaliveOverview(env: KeepaliveEnv, dataKey?: string): Pr
     keepaliveSettings(db),
   ]);
   return {
-    intervalMinutes: KEEPALIVE_INTERVAL_MINUTES, maxMachines: KEEPALIVE_MAX_MACHINES, settings,
+    intervalMinutes: KEEPALIVE_INTERVAL_MINUTES, maxMachines: settings.maxMachines, settings,
     policies: policies.results.map(policyView), lastRunAt: scheduler?.last_run_at ?? null,
   };
 }
@@ -71,13 +98,19 @@ export async function saveKeepaliveSettings(env: KeepaliveEnv, value: unknown, d
   let settings: KeepaliveSettings;
   try { settings = validateSettings(value); }
   catch (error) { throw new PanelError(400, 'invalid_keepalive_settings', (error as Error).message); }
-  await db.prepare(`INSERT INTO insb_keepalive_settings
-    (id,lease_ttl,lease_name,rotate,rotate_margin_minutes,auto_resume,updated_at) VALUES (1,?,?,?,?,?,?)
+  const write = () => db.prepare(`INSERT INTO insb_keepalive_settings
+    (id,lease_ttl,lease_name,rotate,rotate_margin_minutes,auto_resume,max_machines,updated_at) VALUES (1,?,?,?,?,?,?,?)
     ON CONFLICT(id) DO UPDATE SET lease_ttl=excluded.lease_ttl,lease_name=excluded.lease_name,
       rotate=excluded.rotate,rotate_margin_minutes=excluded.rotate_margin_minutes,
-      auto_resume=excluded.auto_resume,updated_at=excluded.updated_at`)
+      auto_resume=excluded.auto_resume,max_machines=excluded.max_machines,updated_at=excluded.updated_at`)
     .bind(settings.leaseTtlSeconds, settings.leaseName, Number(settings.rotate),
-      settings.rotateMarginMinutes, Number(settings.autoResume), new Date().toISOString()).run();
+      settings.rotateMarginMinutes, Number(settings.autoResume), settings.maxMachines, new Date().toISOString()).run();
+  try { await write(); }
+  catch (error) {
+    if (!isMissingMaxMachinesColumn(error)) throw error;
+    await addMaxMachinesColumn(db);
+    await write();
+  }
   return keepaliveOverview(env);
 }
 
@@ -120,6 +153,7 @@ export async function saveKeepalive(env: KeepaliveEnv, account: AccountRow, mach
       throw new PanelError(409, 'pending_actions', 'Confirm the result of the original account action before switching accounts.');
   }
   await enableAutomation(env, dataKey);
+  const settings = await keepaliveSettings(db);
   const saved = await db.prepare(`INSERT INTO insb_keepalive
     (machine_id,account_id,machine_name,mode,timezone,windows_json,updated_at)
     SELECT ?,?,?,?,?,?,? WHERE (SELECT COUNT(*) FROM insb_keepalive WHERE mode<>'off' AND machine_id<>?) < ?
@@ -127,8 +161,14 @@ export async function saveKeepalive(env: KeepaliveEnv, account: AccountRow, mach
       mode=excluded.mode,timezone=excluded.timezone,windows_json=excluded.windows_json,version=insb_keepalive.version+1,
       last_error='',last_result='Waiting for the next check',updated_at=excluded.updated_at`)
     .bind(machineId, account.id, machine.name, policy.mode, policy.timezone, JSON.stringify(policy.windows),
-      new Date().toISOString(), machineId, KEEPALIVE_MAX_MACHINES).run();
-  if (!saved.meta.changes) throw new PanelError(409, 'keepalive_limit', `Keepalive is limited to ${KEEPALIVE_MAX_MACHINES} machines at once to protect the free plan.`);
+      new Date().toISOString(), machineId, settings.maxMachines).run();
+  if (!saved.meta.changes) {
+    throw new PanelError(
+      409,
+      'keepalive_limit',
+      `Keepalive is limited to ${settings.maxMachines} ${settings.maxMachines === 1 ? 'machine' : 'machines'} at once. Raise the limit in Global renewal settings or turn keepalive off on another machine.`,
+    );
+  }
   return keepaliveOverview(env);
 }
 
@@ -174,15 +214,26 @@ async function saveResult(
       .bind(timestamp, state, result, error, row.machine_id, row.version),
   ];
   if (extra.kind !== undefined || extra.leaseExpiresAt !== undefined || extra.runLeft !== undefined || extra.cooldownUntil !== undefined) {
-    statements.push(db.prepare(`INSERT INTO insb_keepalive_runtime
-      (machine_id,lease_expires_at,last_kind,run_left_minutes,cooldown_until,updated_at) VALUES (?,?,?,?,?,?)
-      ON CONFLICT(machine_id) DO UPDATE SET
-        lease_expires_at=excluded.lease_expires_at,
-        last_kind=excluded.last_kind,
-        run_left_minutes=excluded.run_left_minutes,
-        cooldown_until=excluded.cooldown_until,updated_at=excluded.updated_at`)
-      .bind(row.machine_id, extra.leaseExpiresAt ?? '', extra.kind ?? (row.last_kind || ''),
-        extra.runLeft ?? null, extra.cooldownUntil ?? '', new Date(timestamp).toISOString()));
+    const runtimeExists = row.last_kind !== null && row.last_kind !== undefined;
+    const nextLease = extra.leaseExpiresAt ?? '';
+    const nextKind = extra.kind ?? (row.last_kind || '');
+    const nextRunLeft = extra.runLeft ?? null;
+    const nextCooldown = extra.cooldownUntil ?? '';
+    const runtimeChanged = !runtimeExists
+      || nextLease !== (row.lease_expires_at || '')
+      || nextKind !== (row.last_kind || '')
+      || nextRunLeft !== (row.run_left_minutes ?? null)
+      || nextCooldown !== (row.cooldown_until || '');
+    if (runtimeChanged) {
+      statements.push(db.prepare(`INSERT INTO insb_keepalive_runtime
+        (machine_id,lease_expires_at,last_kind,run_left_minutes,cooldown_until,updated_at) VALUES (?,?,?,?,?,?)
+        ON CONFLICT(machine_id) DO UPDATE SET
+          lease_expires_at=excluded.lease_expires_at,
+          last_kind=excluded.last_kind,
+          run_left_minutes=excluded.run_left_minutes,
+          cooldown_until=excluded.cooldown_until,updated_at=excluded.updated_at`)
+        .bind(row.machine_id, nextLease, nextKind, nextRunLeft, nextCooldown, new Date(timestamp).toISOString()));
+    }
   }
   await db.batch(statements);
 }

@@ -5,6 +5,7 @@ CREATE TABLE IF NOT EXISTS insb_keepalive_settings (
   rotate INTEGER NOT NULL DEFAULT 1 CHECK (rotate IN (0, 1)),
   rotate_margin_minutes INTEGER NOT NULL DEFAULT 10 CHECK (rotate_margin_minutes BETWEEN 1 AND 120),
   auto_resume INTEGER NOT NULL DEFAULT 1 CHECK (auto_resume IN (0, 1)),
+  max_machines INTEGER NOT NULL DEFAULT 5 CHECK (max_machines BETWEEN 1 AND 200),
   updated_at TEXT NOT NULL
 );
 INSERT OR IGNORE INTO insb_keepalive_settings (id, updated_at) VALUES (1, '');
