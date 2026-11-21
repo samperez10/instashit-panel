@@ -6,7 +6,7 @@ import type { Account } from '../shared/types';
 import type { MachineSnapshot, SnapshotOverview, SnapshotRequest } from '../shared/resources';
 
 const labels = { pending: 'Saving', ready: 'Ready', failed: 'Failed' } as const;
-const requestLabels = { submitting: 'Submitting', pending: 'Saving', succeeded: 'Completed', failed: 'Failed', unknown: 'Result unconfirmed' } as const;
+const requestLabels = { submitting: 'Submitting', pending: 'Saving', succeeded: 'Done', failed: 'Failed', unknown: 'Unconfirmed' } as const;
 const size = (bytes: number | null) => bytes === null ? 'Not included' : bytes >= 1024 ** 3 ? (bytes / 1024 ** 3).toFixed(2) + ' GiB' : (bytes / 1024 ** 2).toFixed(1) + ' MiB';
 const errorText = (e: unknown) => e instanceof Error ? e.message : 'The request did not complete. Please try again.';
 const slug = (value: string) => value.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 35) || 'snapshot';
@@ -130,7 +130,7 @@ export default function SnapshotLibrary({ accounts, rows, initialAccount, initia
   }
   async function copyId(id: string) {
     try { await navigator.clipboard.writeText(id); setCopied(id); window.setTimeout(() => setCopied(''), 1600); }
-    catch { notify('Could not copy to the clipboard.', true); }
+    catch { notify('Could not copy to the clipboard. Select and copy the ID manually.', true); }
   }
   async function retry(request: SnapshotRequest) {
     try {

@@ -49,7 +49,8 @@ try{
   await page.getByRole('textbox',{name:'Search machines'}).fill('no-such-machine');await page.getByRole('heading',{name:'No matching machines'}).waitFor();await page.getByRole('textbox',{name:'Search machines'}).fill('');
   step('search, filters, and empty state');
   const dev=page.locator('[data-machine="development"]');
-  await dev.getByRole('button',{name:'Suspend',exact:true}).click();await dev.locator('.state-badge').filter({hasText:'Suspended'}).waitFor({timeout:10000});
+  await dev.getByRole('button',{name:'Suspend',exact:true}).click();await dev.getByRole('button',{name:'Cancel',exact:true}).click();
+  await dev.getByRole('button',{name:'Suspend',exact:true}).click();await dev.getByRole('button',{name:'Confirm suspend',exact:true}).click();await dev.locator('.state-badge').filter({hasText:'Suspended'}).waitFor({timeout:10000});
   await dev.getByRole('button',{name:'Resume',exact:true}).click();await dev.locator('.state-badge').filter({hasText:'Running'}).waitFor({timeout:10000});
   step('pause and resume wait for completion');
   await page.getByRole('link',{name:/Activity log/}).filter({visible:true}).click();

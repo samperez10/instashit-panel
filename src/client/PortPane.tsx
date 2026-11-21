@@ -91,7 +91,7 @@ export default function PortPane({ row, onClose, onAuthError }: { row: MachineRo
       <h3>Remove port forwarding for {removing.port}?</h3><p>The public address for "{removing.name || 'Port ' + removing.port}" will stop working and existing connections will close. The service on the machine keeps running.</p>
       <div className="port-form-actions"><button className="button danger" disabled={!canChange} onClick={() => void run(() => api(base + '/' + removing.port, { method: 'DELETE', body: { confirmPort: removing.port, portId: removing.id } }), 'Port forwarding removed.')}>Remove forwarding</button><button className="button subtle" disabled={busy} onClick={() => setRemoving(null)}>Keep forwarding</button></div>
     </div>}
-    {loading && <div className="port-loading" role="status"><LoaderCircle size={16} className="spin"/>Reading ports…</div>}
+    {loading && <div className="port-loading" role="status"><LoaderCircle size={16} className="spin"/>Loading…</div>}
     {data && <div className="port-count">{data.ports.length} of {maxPublicPorts} ports public</div>}
     {data && !data.ports.length ? <div className="port-empty"><Network size={28}/><p>No public ports yet</p></div> : <div className="port-list">{data?.ports.map(port => {
       const url = data.enabled ? publicPortUrl(port.url) : '';
