@@ -74,6 +74,10 @@ esac
 say "InstaShit Panel · Cloudflare deploy"
 say ""
 
+if [ -n "${TERMUX_VERSION:-}" ] || [ "${PREFIX:-}" = "/data/data/com.termux/files/usr" ]; then
+	die "Termux/Android cannot run the Cloudflare Workers runtime (workerd). Deploy from Linux, macOS, WSL or Cloudflare Workers Builds. See docs/DEPLOY.md."
+fi
+
 cd "$HERE" || die "cannot enter $HERE"
 [ -f package.json ] || die "package.json not found in $HERE"
 [ -f wrangler.jsonc ] || die "wrangler.jsonc not found in $HERE"
