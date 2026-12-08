@@ -72,7 +72,13 @@ TMP_URL_FILE=
 cleanup() {
 	[ -n "${TMP_URL_FILE:-}" ] && rm -f "$TMP_URL_FILE"
 }
-trap cleanup EXIT HUP INT TERM
+abort_signal() {
+	cleanup
+	printf '\nCancelled.\n' >&2
+	exit 130
+}
+trap cleanup EXIT
+trap abort_signal INT TERM HUP
 
 say() { printf '%s\n' "$*"; }
 warn() { printf 'warning: %s\n' "$*" >&2; }
@@ -117,6 +123,8 @@ Environment variables:
   PANEL_SKIP_BUILD=1              Same as --skip-build
   PANEL_SKIP_WRANGLER_INSTALL=1   Do not auto-install wrangler-termux
   PANEL_DRY_RUN=1                 Same as --dry-run
+
+Credits: xnote12
 EOF
 }
 
@@ -177,7 +185,10 @@ prompt_line() {
 	else
 		printf '%s: ' "$PROMPT_TEXT" >/dev/tty
 	fi
-	IFS= read -r REPLY </dev/tty || REPLY=
+	if ! IFS= read -r REPLY </dev/tty; then
+		printf '\nCancelled.\n' >&2
+		exit 130
+	fi
 	[ -n "$REPLY" ] || REPLY=$PROMPT_DEFAULT
 }
 
@@ -190,7 +201,10 @@ confirm() {
 		esac
 	fi
 	printf '%s [%s]: ' "$1" "$ANSWER" >/dev/tty
-	IFS= read -r reply </dev/tty || reply=
+	if ! IFS= read -r reply </dev/tty; then
+		printf '\nCancelled.\n' >&2
+		exit 130
+	fi
 	[ -n "$reply" ] && ANSWER=$reply
 	case "$ANSWER" in
 		y|Y|yes|YES) return 0 ;;
@@ -453,14 +467,18 @@ resolve_account() {
 				done <<EOF
 $WHOAMI_ACCOUNTS
 EOF
+				say "  q) Cancel"
 				while :; do
 					prompt_line "Select Cloudflare account" "$DEFAULT_IDX"
 					PICK=$REPLY
+					case "$PICK" in
+						q|Q|quit|cancel) say "Cancelled."; exit 0 ;;
+					esac
 					if printf '%s' "$PICK" | grep -Eq '^[0-9]+$' && [ "$PICK" -ge 1 ] && [ "$PICK" -le "$ACC_COUNT" ]; then
 						ACCOUNT_ID=$(printf '%s\n' "$WHOAMI_ACCOUNTS" | sed -n "${PICK}p" | cut -f2)
 						break
 					fi
-					warn "Enter a number between 1 and $ACC_COUNT."
+					warn "Enter a number between 1 and $ACC_COUNT, or 'q' to cancel."
 				done
 			elif [ -z "$ACCOUNT_ID" ]; then
 				die "Multiple Cloudflare accounts found. Pass --account-id <id> or set CLOUDFLARE_ACCOUNT_ID."
@@ -552,11 +570,16 @@ EOF
 		fi
 		say "  n) Create a new D1 database"
 		say "  m) Enter an existing D1 UUID manually"
+		say "  q) Cancel"
 
 		prompt_line "Choose a D1 database" "$DEFAULT_CHOICE"
 		CHOICE=$REPLY
 
 		case "$CHOICE" in
+			q|Q|quit|cancel)
+				say "Cancelled."
+				exit 0
+				;;
 			n|N)
 				while :; do
 					prompt_line "New D1 database name (not 'DB')" "$DEFAULT_DB_NAME"
@@ -607,7 +630,7 @@ EOF
 					DB_ID=$(printf '%s\n' "$LINE" | cut -f2)
 					return 0
 				fi
-				warn "Invalid choice '$CHOICE'. Enter a number, 'n', or 'm'."
+				warn "Invalid choice '$CHOICE'. Enter a number, 'n', 'm', or 'q' to cancel."
 				;;
 		esac
 	done
@@ -635,7 +658,10 @@ resolve_target() {
 	if [ "$INTERACTIVE_SETUP" = "1" ] && [ -z "$EXPLICIT_NAME" ] && have_tty && [ "$AUTO_YES" != "1" ]; then
 		say ""
 		while :; do
-			prompt_line "Worker name" "$DEFAULT_NAME"
+			prompt_line "Worker name (or 'q' to cancel)" "$DEFAULT_NAME"
+			case "$REPLY" in
+				q|Q|quit|cancel) say "Cancelled."; exit 0 ;;
+			esac
 			NAME=$REPLY
 			node tools/deploy-config.mjs --validate-worker "$NAME" && break
 		done
@@ -996,6 +1022,7 @@ cmd_termux() {
 show_menu() {
 	load_saved_config
 	say "InstaShit Panel · Cloudflare Manager"
+	say "Credits:  xnote12"
 	say "------------------------------------------------------------"
 	if [ "$TERMUX" = "1" ]; then
 		say "Platform: Termux/Android"
@@ -1017,7 +1044,7 @@ show_menu() {
 	if [ "$TERMUX" = "1" ]; then
 		say "  6) Termux Wrangler setup (install, repair, or update wrangler-termux)"
 	fi
-	say "  0) Exit"
+	say "  0) Exit (or q / Ctrl+C)"
 	say ""
 
 	DEFAULT_MENU=1
