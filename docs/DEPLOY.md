@@ -128,7 +128,7 @@ or `WRANGLER_TERMUX_USE_API_TOKEN=1`).
 sh deploy-panel.sh deploy \
   --name instabox-panel \
   --db instashit-db \
-  --db-id 3d78984b-e0f5-4aed-aee5-b360dca1d9d0
+  --db-id 00000000-0000-0000-0000-000000000000
 ```
 
 If you change the Worker name, the URL changes. Open **Telegram** in the panel

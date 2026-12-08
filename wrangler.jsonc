@@ -12,13 +12,14 @@
     "not_found_handling": "single-page-application",
     "run_worker_first": true
   },
-  // Declared here so CLI deploys reuse the D1 binding instead of removing it.
-  // Replace both values if you point this fork at a different database.
+  // Template D1 binding — deploy-panel.sh writes your real database_id into
+  // the gitignored .wrangler.deploy.json. Replace both values if deploying
+  // directly via plain `wrangler deploy` or Cloudflare Git integration.
   "d1_databases": [
     {
       "binding": "DB",
       "database_name": "instashit-db",
-      "database_id": "3d78984b-e0f5-4aed-aee5-b360dca1d9d0"
+      "database_id": "00000000-0000-0000-0000-000000000000"
     }
   ],
   // Preserve secrets and other dashboard-managed bindings of these types.
