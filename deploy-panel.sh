@@ -22,6 +22,7 @@ set -u
 
 HERE=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
 CONFIG=.wrangler.deploy.json
+URL_CACHE=.wrangler/panel-url
 LOCK_STAMP=node_modules/.panel-lock.sha256
 WRANGLER_TERMUX_URL=https://github.com/samperez10/wrangler-termux/releases/latest/download/install.sh
 
@@ -42,6 +43,7 @@ SAVED_NAME=
 SAVED_DB_NAME=
 SAVED_DB_ID=
 SAVED_ACCOUNT_ID=
+SAVED_URL=
 
 SKIP_INSTALL=${PANEL_SKIP_INSTALL:-0}
 SKIP_BUILD=${PANEL_SKIP_BUILD:-0}
@@ -215,9 +217,28 @@ load_saved_config() {
 	SAVED_DB_NAME=
 	SAVED_DB_ID=
 	SAVED_ACCOUNT_ID=
+	SAVED_URL=
 	if [ -f "$CONFIG" ] && command -v node >/dev/null 2>&1; then
 		SAVED_VARS=$(node tools/deploy-config.mjs --read "$CONFIG" 2>/dev/null || true)
 		[ -n "$SAVED_VARS" ] && eval "$SAVED_VARS"
+	fi
+	load_saved_url "$SAVED_NAME"
+}
+
+save_deploy_url() {
+	[ -n "${1:-}" ] && [ -n "${2:-}" ] || return 0
+	mkdir -p .wrangler
+	printf '%s\t%s\n' "$1" "$2" > "$URL_CACHE"
+}
+
+load_saved_url() {
+	SAVED_URL=
+	[ -f "$URL_CACHE" ] || return 0
+	U_LINE=$(head -n 1 "$URL_CACHE" 2>/dev/null || true)
+	U_WORKER=$(printf '%s\n' "$U_LINE" | cut -f1)
+	U_VAL=$(printf '%s\n' "$U_LINE" | cut -f2)
+	if [ -n "$U_VAL" ] && { [ -z "${1:-}" ] || [ "$U_WORKER" = "$1" ]; }; then
+		SAVED_URL=$U_VAL
 	fi
 }
 
@@ -766,6 +787,7 @@ write_config_build_and_deploy() {
 		die "Deploy failed. Check the Wrangler output above."
 	fi
 	URL=$(cat "$TMP_URL_FILE" 2>/dev/null || true)
+	[ -n "$URL" ] && save_deploy_url "$NAME" "$URL"
 
 	say ""
 	say "------------------------------------------------------------"
@@ -935,6 +957,11 @@ EOF
 	if [ -f "$CONFIG" ] && [ -n "$SAVED_NAME" ]; then
 		say "Saved config ($CONFIG):"
 		say "  Worker:   $SAVED_NAME"
+		if [ -n "$SAVED_URL" ]; then
+			say "  URL:      $SAVED_URL"
+		else
+			say "  URL:      (available after next deploy)"
+		fi
 		say "  D1 DB:    ${SAVED_DB_NAME:-unset} (${SAVED_DB_ID:-unset})"
 		[ -n "$SAVED_ACCOUNT_ID" ] && say "  Account:  $SAVED_ACCOUNT_ID"
 		if [ "$WHOAMI_CODE" -eq 0 ] && [ -n "$SAVED_DB_ID" ]; then
@@ -977,6 +1004,7 @@ show_menu() {
 	fi
 	if [ -n "$SAVED_NAME" ] && [ -n "$SAVED_DB_ID" ]; then
 		say "Target:   $SAVED_NAME  |  D1: ${SAVED_DB_NAME:-db} ($SAVED_DB_ID)"
+		[ -n "$SAVED_URL" ] && say "URL:      $SAVED_URL"
 	else
 		say "Target:   not configured yet"
 	fi
