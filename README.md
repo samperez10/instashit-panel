@@ -32,7 +32,15 @@ cd instashit-panel
 sh deploy-panel.sh
 ```
 
-On Termux the script installs [wrangler-termux](https://github.com/samperez10/wrangler-termux), signs in with `wrangler-login` (a device code, no localhost callback), installs dependencies without the Android-incompatible `workerd` scripts, builds with the Termux-safe entry points and deploys with the global Wrangler launcher.
+On Termux the script installs [wrangler-termux](https://github.com/samperez10/wrangler-termux), signs in with `wrangler login`, lets you pick or create a D1 database, installs dependencies without Android-incompatible `workerd` scripts, builds with Termux-safe entry points, and deploys with Wrangler.
+
+Direct subcommands are also available (`setup`, `deploy`, `update`, `login`, `status`, `termux`):
+
+```sh
+sh deploy-panel.sh setup    # interactive setup (Worker name, D1 picker/create, deploy)
+sh deploy-panel.sh update   # git pull, sync deps if needed, build & redeploy
+sh deploy-panel.sh status   # check environment, Cloudflare auth, and D1 target
+```
 
 ### After deploy
 
@@ -102,11 +110,10 @@ If Cloudflare Access is enabled, allow `/api/telegram/webhook` through it. Re-sa
 ## Updating
 
 ```sh
-git pull
-sh deploy-panel.sh
+sh deploy-panel.sh update
 ```
 
-Or push to GitHub if Workers Builds is connected. Accounts, keepalive settings and snapshots live in D1 and persist. New tables and columns are created automatically on the first request after an update.
+This pulls the latest commits, refreshes dependencies if `package-lock.json` changed, rebuilds, and redeploys to the Worker and D1 database saved in `.wrangler.deploy.json`. Or push to GitHub if Workers Builds is connected. Accounts, keepalive settings and snapshots live in D1 and persist. New tables and columns are created automatically on the first request after an update.
 
 ## Development
 

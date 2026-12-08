@@ -19,8 +19,8 @@ and keys on first use.
 
 > **Termux / Android:** supported through
 > [wrangler-termux](https://github.com/samperez10/wrangler-termux). The deploy
-> script installs it when missing and uses the device-code login, so no
-> localhost OAuth callback is needed.
+> script installs it when missing and uses `wrangler login` (automatic
+> device-code OAuth on Termux), so no localhost OAuth callback is needed.
 
 ## Path A — one command (recommended)
 
@@ -56,17 +56,17 @@ cd instashit-panel
 sh deploy-panel.sh
 ```
 
-The first run installs `wrangler-termux`, which provides a patched global
-`wrangler` and the `wrangler-login` command. Login uses a device code: open the
-printed URL, enter the code, and approve from any device. No localhost callback
-or phone browser is needed.
+The first run installs `wrangler-termux`, which provides a pre-packaged,
+SHA-256-verified `wrangler` bundle with a runtime `workerd` shim and native
+device-code `wrangler login`. Open the printed URL, enter the code, and approve
+from any device. No localhost callback or desktop browser is needed.
 
 To install Wrangler manually first:
 
 ```sh
 pkg install -y curl
 curl -fsSL https://github.com/samperez10/wrangler-termux/releases/latest/download/install.sh | sh
-wrangler-login
+wrangler login
 wrangler --version
 ```
 
@@ -76,14 +76,24 @@ Android-incompatible `workerd` postinstall is skipped. It then builds with
 because Termux has no `/usr/bin/env` for npm's shebang shims. Deploying works;
 `wrangler dev` and the backend test suite do not.
 
-The script uses the Worker name `instashit-panel` and the D1 name
-`instashit-db`. It looks for that database first; if it is missing, it asks once
-before creating it. Override either name with `PANEL_NAME` or `PANEL_D1_NAME`
-when you want something else.
+Running `sh deploy-panel.sh` in an interactive terminal opens a menu, or you
+can call subcommands directly:
 
-It logs in to Cloudflare (a browser opens on desktop; Termux prints a device
-code), installs dependencies, builds the panel, writes a throwaway
-`.wrangler.deploy.json`, deploys the Worker and prints the URL.
+```sh
+sh deploy-panel.sh setup    # guided setup: login, account, Worker name, D1 picker/create, deploy
+sh deploy-panel.sh deploy   # build & deploy reusing saved .wrangler.deploy.json
+sh deploy-panel.sh update   # git pull, sync deps if lockfile changed, build & deploy
+sh deploy-panel.sh login    # Cloudflare OAuth login
+sh deploy-panel.sh status   # inspect Git, Node, Wrangler, auth, Worker, and D1 status
+sh deploy-panel.sh termux   # install, repair, or update wrangler-termux
+```
+
+During `setup`, the script lists your existing Cloudflare D1 databases so you
+can pick one or create a new database (validating the name before calling
+Cloudflare). It remembers your chosen Worker name, D1 database, and Cloudflare
+account ID in the ignored `.wrangler.deploy.json` file for future deploys and
+updates. Override any value with `--name`, `--db`, `--db-id`, `--account-id`,
+or the `PANEL_*` environment variables.
 
 ### Non-interactive
 
@@ -91,7 +101,7 @@ code), installs dependencies, builds the panel, writes a throwaway
 PANEL_NAME=instashit-panel \
 PANEL_D1_NAME=instashit-db \
 CLOUDFLARE_API_TOKEN=... \
-sh deploy-panel.sh
+sh deploy-panel.sh deploy --yes
 ```
 
 PowerShell:
@@ -104,28 +114,30 @@ $env:CLOUDFLARE_API_TOKEN = '...'
 ```
 
 The token needs **Workers Scripts: Edit** and **D1: Edit** for the account. If
-the account has several accounts, also set `CLOUDFLARE_ACCOUNT_ID`.
+the account has several accounts, also set `CLOUDFLARE_ACCOUNT_ID` (or pass
+`--account-id`).
 
-On Termux, use `WRANGLER_CLOUDFLARE_API_TOKEN` instead of
-`CLOUDFLARE_API_TOKEN`; the Termux launcher ignores the generic variable so it
-cannot silently use a token exported for another tool. The deploy script maps
-`CLOUDFLARE_API_TOKEN` to the Wrangler-only variable automatically.
+On Termux, ambient `CLOUDFLARE_API_TOKEN` is ignored by default so tokens
+exported for other tools do not override your OAuth login. To deploy with an
+API token on Termux, pass `--use-api-token` (or set `WRANGLER_CLOUDFLARE_API_TOKEN`
+or `WRANGLER_TERMUX_USE_API_TOKEN=1`).
 
 ### Reuse an existing database or Worker
 
 ```sh
-PANEL_NAME=instabox-panel \
-PANEL_D1_NAME=instashit-db \
-PANEL_D1_ID=3d78984b-e0f5-4aed-aee5-b360dca1d9d0 \
-sh deploy-panel.sh
+sh deploy-panel.sh deploy \
+  --name instabox-panel \
+  --db instashit-db \
+  --db-id 3d78984b-e0f5-4aed-aee5-b360dca1d9d0
 ```
 
 If you change the Worker name, the URL changes. Open **Telegram** in the panel
 and save the settings again so the webhook points at the new URL. Keepalive,
 accounts and snapshots live in D1 and are not affected.
 
-Useful switches: `PANEL_SKIP_INSTALL=1`, `PANEL_SKIP_BUILD=1`,
-`PANEL_DRY_RUN=1`. PowerShell equivalents are `-SkipInstall`, `-SkipBuild` and
+Useful switches: `--dry-run`, `--skip-install`, `--skip-build`, `--no-pull`,
+`--yes` (or env vars `PANEL_DRY_RUN=1`, `PANEL_SKIP_INSTALL=1`,
+`PANEL_SKIP_BUILD=1`). PowerShell equivalents are `-SkipInstall`, `-SkipBuild` and
 `-DryRun`.
 
 ### What the script writes
@@ -219,17 +231,21 @@ webhook automatically.
 ## Updating
 
 ```sh
-git pull
-sh deploy-panel.sh
+sh deploy-panel.sh update
 ```
+
+This pulls the latest commits (`git pull --ff-only`), re-syncs dependencies when
+`package-lock.json` changes, rebuilds, and redeploys to the Worker and D1
+database remembered in `.wrangler.deploy.json`. Pass `--no-pull` if you want to
+deploy local changes without pulling.
 
 Or simply push to GitHub if Workers Builds is connected. D1 data, accounts and
 settings persist. New columns and tables are created automatically on the first
 request after an update.
 
-Re-running `deploy-panel.sh` is safe: it reuses the Worker and D1 database and
-updates the code in place. It never edits `wrangler.jsonc`; it regenerates the
-ignored `.wrangler.deploy.json` each time.
+Re-running `sh deploy-panel.sh deploy` or `sh deploy-panel.sh update` is safe:
+it reuses your saved Worker, D1 database, and Cloudflare account ID from
+`.wrangler.deploy.json` and updates the code in place without editing `wrangler.jsonc`.
 
 If your existing Worker is still named `instabox-panel` from an older version,
 run it with `PANEL_NAME=instabox-panel` so you update that Worker instead of
@@ -257,8 +273,8 @@ are unchanged. A fresh account should still use `deploy-panel.sh`, or replace
 | Symptom | Fix |
 | --- | --- |
 | `Node.js 22.12+ is required` | Install the current LTS from nodejs.org. On Termux, rerun the `wrangler-termux` installer. |
-| Termux cannot start `wrangler` or `workerd` | Install [wrangler-termux](https://github.com/samperez10/wrangler-termux), then run `wrangler-login`. The deploy script does this automatically and skips the `workerd` postinstall with `npm ci --ignore-scripts`. |
-| `wrangler whoami` fails | Desktop: run `npx wrangler login`, or set `CLOUDFLARE_API_TOKEN`. Termux: run `wrangler-login`, or set `WRANGLER_CLOUDFLARE_API_TOKEN`. |
+| Termux cannot start `wrangler` or `workerd` | Run `sh deploy-panel.sh termux` (or install [wrangler-termux](https://github.com/samperez10/wrangler-termux)), then run `wrangler login`. The deploy script installs it automatically and skips the `workerd` postinstall with `npm ci --ignore-scripts`. |
+| `wrangler whoami` fails | Desktop: run `npx wrangler login`, or set `CLOUDFLARE_API_TOKEN`. Termux: run `wrangler login`, or pass `--use-api-token` / set `WRANGLER_CLOUDFLARE_API_TOKEN`. |
 | Token rejected | The token needs Workers Scripts: Edit and D1: Edit. Check the account selector with `CLOUDFLARE_ACCOUNT_ID`. |
 | `No database named ...` | Create it in **Storage & databases → D1**, then rerun with `PANEL_D1_ID=<uuid>`, or run the script interactively to create it. |
 | `ENOENT: Could not read package.json` in Workers Builds | Set the build root to the directory containing `package.json`. |
