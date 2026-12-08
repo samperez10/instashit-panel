@@ -21,7 +21,9 @@
 //   --run-deploy <cfg> <mode> <url-out>   Stream wrangler deploy & extract URL
 import { createHash } from 'node:crypto';
 import { spawn } from 'node:child_process';
-import { existsSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 
 function stripJsonc(text) {
   let out = '';
@@ -275,6 +277,40 @@ function extractDeployUrl(raw) {
   return urls.length > 0 ? urls[urls.length - 1] : '';
 }
 
+function extractUrlFromOutputFile(filePath) {
+  if (!filePath || !existsSync(filePath)) return '';
+  let logFilePath = '';
+  const targets = [];
+  const raw = readFileSync(filePath, 'utf8');
+  for (const line of raw.split(/\r?\n/)) {
+    const trimmed = line.trim();
+    if (!trimmed) continue;
+    try {
+      const entry = JSON.parse(trimmed);
+      if (entry && entry.type === 'wrangler-session' && typeof entry.log_file_path === 'string') {
+        logFilePath = entry.log_file_path;
+      }
+      if (entry && entry.type === 'deploy' && Array.isArray(entry.targets)) {
+        for (const t of entry.targets) {
+          if (typeof t !== 'string') continue;
+          const clean = t.trim();
+          if (/^https?:\/\//i.test(clean)) targets.push(clean);
+          else if (/^[a-z0-9._-]+\.workers\.dev(?:\/.*)?$/i.test(clean)) targets.push(`https://${clean}`);
+        }
+      }
+    } catch {}
+  }
+  const workersDev = targets.filter(u => /\.workers\.dev(?:\/|$)/i.test(u));
+  if (workersDev.length > 0) return workersDev[workersDev.length - 1];
+  if (targets.length > 0) return targets[targets.length - 1];
+  if (logFilePath && existsSync(logFilePath)) {
+    try {
+      return extractDeployUrl(readFileSync(logFilePath, 'utf8'));
+    } catch {}
+  }
+  return '';
+}
+
 function runDeploy(configPath, mode, urlOutPath) {
   if (!configPath || !mode) {
     process.stderr.write('Usage: deploy-config.mjs --run-deploy <config> <global|local|npx> [url-out]\n');
@@ -293,24 +329,27 @@ function runDeploy(configPath, mode, urlOutPath) {
     cmdArgs = ['--yes', 'wrangler@4', 'deploy', '--config', configPath];
   }
 
-  let captured = '';
-  const child = spawn(cmd, cmdArgs, { stdio: ['inherit', 'pipe', 'pipe'] });
-  child.stdout.on('data', chunk => {
-    process.stdout.write(chunk);
-    captured += chunk.toString('utf8');
-  });
-  child.stderr.on('data', chunk => {
-    process.stderr.write(chunk);
-    captured += chunk.toString('utf8');
-  });
+  // Inherit full TTY stdio so interactive Wrangler prompts (such as registering
+  // a workers.dev subdomain on a new Cloudflare account) work natively, while
+  // Wrangler writes structured deploy targets to WRANGLER_OUTPUT_FILE_PATH.
+  const outputFile = join(tmpdir(), `instashit-wrangler-out-${process.pid}-${Date.now()}.ndjson`);
+  const env = { ...process.env, WRANGLER_OUTPUT_FILE_PATH: outputFile };
+  const child = spawn(cmd, cmdArgs, { stdio: 'inherit', env });
   child.on('error', err => {
+    try { rmSync(outputFile, { force: true }); } catch {}
     process.stderr.write(`error: failed to launch ${cmd}: ${err.message}\n`);
     process.exit(1);
   });
   child.on('close', (code, signal) => {
+    let url = '';
+    try {
+      url = extractUrlFromOutputFile(outputFile);
+    } finally {
+      try { rmSync(outputFile, { force: true }); } catch {}
+    }
     if (urlOutPath) {
       try {
-        writeFileSync(urlOutPath, extractDeployUrl(captured));
+        writeFileSync(urlOutPath, url);
       } catch {}
     }
     if (signal) process.exit(1);
