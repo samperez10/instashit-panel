@@ -132,7 +132,7 @@ npm install --ignore-scripts
 node node_modules/vite/bin/vite.js --mode demo --host 127.0.0.1
 ```
 
-Backend and browser tests need `workerd` and Playwright, which have no Android build; run them on Linux or CI. Deploying from Termux works through `wrangler-termux`.
+Browser tests need Playwright (run them on desktop or CI). Both `wrangler dev` (on ARM64) and deploying from Termux work through `wrangler-termux`.
 
 ## Documentation
 

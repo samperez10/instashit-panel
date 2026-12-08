@@ -55,9 +55,10 @@ sh deploy-panel.sh
 ```
 
 The first run installs `wrangler-termux`, which provides a pre-packaged,
-SHA-256-verified `wrangler` bundle with a runtime `workerd` shim and native
-device-code `wrangler login`. Open the printed URL, enter the code, and approve
-from any device. No localhost callback or desktop browser is needed.
+SHA-256-verified `wrangler` bundle (including ARM64 `workerd` for local
+`wrangler dev`) and native device-code `wrangler login`. Open the printed URL,
+enter the code, and approve from any device. No localhost callback or desktop
+browser is needed.
 
 To install Wrangler manually first:
 
@@ -71,8 +72,9 @@ wrangler --version
 The deploy script installs npm dependencies with `--ignore-scripts` so the
 Android-incompatible `workerd` postinstall is skipped. It then builds with
 `node node_modules/typescript/bin/tsc` and `node node_modules/vite/bin/vite.js`
-because Termux has no `/usr/bin/env` for npm's shebang shims. Deploying works;
-`wrangler dev` and the backend test suite do not.
+because Termux has no `/usr/bin/env` for npm's shebang shims. Both `wrangler dev`
+(on ARM64 via `wrangler-termux`) and deploying work on Termux; Playwright browser
+tests still need desktop or CI.
 
 Running `sh deploy-panel.sh` in an interactive terminal opens a menu, or you
 can call subcommands directly:
