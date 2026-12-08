@@ -13,9 +13,7 @@ one command; the dashboard path needs no local Node.js.
 | Git | To clone and update. Windows users can use Git for Windows, WSL or GitHub Desktop. |
 | A browser | Cloudflare login and the panel itself. |
 
-You do **not** need a VPS, an SSH key, a Cloudflare Access policy, an encryption
-secret or a manually generated password hash. The Worker creates its own tables
-and keys on first use.
+The Worker creates its own tables and keys on first use.
 
 > **Termux / Android:** supported through
 > [wrangler-termux](https://github.com/samperez10/wrangler-termux). The deploy

@@ -4,7 +4,7 @@ A private multi-account management panel for InstaBox, built on Cloudflare Worke
 
 ## Quick start
 
-You need a Cloudflare account, an InstaBox API key with **`machines:write`**, and Git. Node.js 22.12+ is required on desktop; the Termux path installs Wrangler itself. No VPS, SSH key, encryption secret or manual SQL is needed.
+You need a Cloudflare account, an InstaBox API key with **`machines:write`**, and Git. Node.js 22.12+ is required on desktop; the Termux path installs Wrangler itself.
 
 ### Linux, macOS, WSL or Git Bash
 
